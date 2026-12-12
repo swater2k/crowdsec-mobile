@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -28,65 +30,38 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.csmobile.AppContainer
-import dev.csmobile.data.ApiException
-import dev.csmobile.data.CrowdSecApi
-import dev.csmobile.data.SessionHolder
+import dev.csmobile.data.LapiBackend
+import dev.csmobile.data.LapiProfile
 import kotlinx.coroutines.launch
 
 class LoginViewModel(
-    private val api: CrowdSecApi,
-    private val session: SessionHolder,
+    private val lapi: LapiBackend,
     initialUrl: String,
-    initialUsername: String,
+    initialMachineId: String,
 ) : ViewModel() {
 
-    var serverUrl by mutableStateOf(initialUrl)
-    var username by mutableStateOf(initialUsername)
+    var url by mutableStateOf(initialUrl)
+    var machineId by mutableStateOf(initialMachineId.ifEmpty { "mobile" })
     var password by mutableStateOf("")
-    var totpCode by mutableStateOf("")
-    var totpRequired by mutableStateOf(false)
-        private set
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
 
     val cleartextWarning: Boolean
-        get() = serverUrl.trim().startsWith("http://", ignoreCase = true)
+        get() = url.trim().startsWith("http://", ignoreCase = true)
 
-    fun submit(onLoggedIn: () -> Unit) {
+    fun connect(onConnected: () -> Unit) {
         if (busy) return
         busy = true
         error = null
         viewModelScope.launch {
             try {
-                val url = normalizeUrl(serverUrl)
-                serverUrl = url
-                session.setServer(url, username.trim().ifEmpty { null })
-
-                val status = api.authStatus()
-                when {
-                    !status.authEnabled || status.authenticated -> onLoggedIn()
-                    status.setupRequired ->
-                        error = "This Web UI has no user yet. Finish the setup in the browser first."
-                    status.passwordLoginDisabled ->
-                        error = "Password login is disabled on this server (SSO only). " +
-                            "SSO sign-in is not supported in the app yet."
-                    else -> {
-                        api.login(username.trim(), password, totpCode.takeIf { totpRequired })
-                        password = ""
-                        totpCode = ""
-                        onLoggedIn()
-                    }
-                }
-            } catch (e: ApiException) {
-                if (e.requiresTotp) {
-                    if (totpRequired) error = e.message
-                    totpRequired = true
-                } else {
-                    error = e.message
-                }
+                val normalized = normalizeUrl(url)
+                url = normalized
+                lapi.connect(LapiProfile(normalized, machineId.trim(), password))
+                password = ""
+                onConnected()
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {
@@ -96,22 +71,22 @@ class LoginViewModel(
     }
 
     private fun normalizeUrl(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/')
-        require(trimmed.isNotEmpty()) { "Please enter the Web UI address" }
-        return if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        var value = raw.trim().trimEnd('/')
+        require(value.isNotEmpty()) { "Please enter the LAPI address" }
+        if (!value.contains("://")) value = "https://$value"
+        // People often paste the full API path – the app adds /v1 itself.
+        return value.removeSuffix("/v1")
     }
 }
 
 @Composable
 fun LoginScreen(
-    container: AppContainer,
+    lapi: LapiBackend,
     initialUrl: String,
-    initialUsername: String,
-    onLoggedIn: () -> Unit,
+    initialMachineId: String,
+    onConnected: () -> Unit,
 ) {
-    val vm: LoginViewModel = viewModel {
-        LoginViewModel(container.api, container.session, initialUrl, initialUsername)
-    }
+    val vm: LoginViewModel = viewModel { LoginViewModel(lapi, initialUrl, initialMachineId) }
 
     Column(
         modifier = Modifier
@@ -122,17 +97,30 @@ fun LoginScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Connect to CrowdSec Web UI", style = MaterialTheme.typography.headlineSmall)
+        Text("Connect to your CrowdSec LAPI", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Use the same address you open in the browser, including a base path if you use one.",
+            "The app signs in as its own machine. Create one on the LAPI host:",
             style = MaterialTheme.typography.bodyMedium,
+        )
+        Card(Modifier.fillMaxWidth()) {
+            Text(
+                "cscli machines add ${vm.machineId.ifBlank { "mobile" }} --password '<password>' -f /dev/null",
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
+        Text(
+            "Only expose the LAPI through your VPN or LAN – these credentials can add and remove bans.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         OutlinedTextField(
-            value = vm.serverUrl,
-            onValueChange = { vm.serverUrl = it },
-            label = { Text("Server URL") },
-            placeholder = { Text("https://crowdsec.example.com") },
+            value = vm.url,
+            onValueChange = { vm.url = it },
+            label = { Text("LAPI URL") },
+            placeholder = { Text("http://192.168.1.10:8080") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             supportingText = if (vm.cleartextWarning) {
@@ -141,9 +129,9 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
-            value = vm.username,
-            onValueChange = { vm.username = it },
-            label = { Text("Username") },
+            value = vm.machineId,
+            onValueChange = { vm.machineId = it },
+            label = { Text("Machine ID") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
@@ -151,34 +139,24 @@ fun LoginScreen(
         OutlinedTextField(
             value = vm.password,
             onValueChange = { vm.password = it },
-            label = { Text("Password") },
+            label = { Text("Machine password") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
-        if (vm.totpRequired) {
-            OutlinedTextField(
-                value = vm.totpCode,
-                onValueChange = { vm.totpCode = it.filter(Char::isDigit).take(8) },
-                label = { Text("Authenticator code") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
 
         vm.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
 
         Button(
-            onClick = { vm.submit(onLoggedIn) },
-            enabled = !vm.busy,
+            onClick = { vm.connect(onConnected) },
+            enabled = !vm.busy && vm.machineId.isNotBlank() && vm.password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (vm.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text(if (vm.totpRequired) "Verify" else "Sign in")
+            else Text("Connect")
         }
     }
 }

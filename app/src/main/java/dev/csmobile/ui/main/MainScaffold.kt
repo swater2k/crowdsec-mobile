@@ -23,8 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import dev.csmobile.AppContainer
-import dev.csmobile.data.AppConfig
+import dev.csmobile.data.CrowdSecBackend
 import dev.csmobile.ui.alerts.AlertDetailScreen
 import dev.csmobile.ui.alerts.AlertsScreen
 import dev.csmobile.ui.dashboard.DashboardScreen
@@ -34,7 +33,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object DashboardRoute
 @Serializable data object AlertsRoute
 @Serializable data object DecisionsRoute
-@Serializable data class AlertDetailRoute(val id: String, val instanceId: String? = null)
+@Serializable data class AlertDetailRoute(val id: Long)
 
 private class TopLevel(
     val label: String,
@@ -51,15 +50,13 @@ private val topLevel = listOf(
 
 @Composable
 fun MainScaffold(
-    container: AppContainer,
-    config: AppConfig,
-    username: String?,
-    onLogout: () -> Unit,
+    backend: CrowdSecBackend,
+    serverLabel: String,
+    onSignOut: () -> Unit,
 ) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination
-    val canManage = config.permissions.canManageEnforcement
 
     Scaffold(
         bottomBar = {
@@ -87,25 +84,20 @@ fun MainScaffold(
             modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
         ) {
             composable<DashboardRoute> {
-                DashboardScreen(container.api, username, onLogout)
+                DashboardScreen(backend, serverLabel, onSignOut)
             }
             composable<AlertsRoute> {
-                AlertsScreen(container.api) { alert ->
-                    nav.navigate(AlertDetailRoute(alert.id, alert.instanceId))
-                }
+                AlertsScreen(backend) { alert -> nav.navigate(AlertDetailRoute(alert.id)) }
             }
             composable<AlertDetailRoute> { entry ->
-                val route = entry.toRoute<AlertDetailRoute>()
                 AlertDetailScreen(
-                    api = container.api,
-                    id = route.id,
-                    instanceId = route.instanceId,
-                    canManage = canManage,
+                    backend = backend,
+                    id = entry.toRoute<AlertDetailRoute>().id,
                     onBack = { nav.popBackStack() },
                 )
             }
             composable<DecisionsRoute> {
-                DecisionsScreen(container.api, canManage)
+                DecisionsScreen(backend)
             }
         }
     }

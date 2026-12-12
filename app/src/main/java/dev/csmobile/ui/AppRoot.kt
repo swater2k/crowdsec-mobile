@@ -21,10 +21,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.csmobile.AppContainer
-import dev.csmobile.data.ApiException
-import dev.csmobile.data.AppConfig
-import dev.csmobile.data.CrowdSecApi
-import dev.csmobile.data.SessionHolder
+import dev.csmobile.data.BackendException
+import dev.csmobile.data.LapiBackend
+import dev.csmobile.data.SecureStore
 import dev.csmobile.ui.login.LoginScreen
 import dev.csmobile.ui.main.MainScaffold
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,14 +32,14 @@ import kotlinx.coroutines.launch
 
 sealed interface RootState {
     data object Loading : RootState
-    data class NeedsLogin(val serverUrl: String, val username: String) : RootState
+    data class NeedsLogin(val url: String, val machineId: String) : RootState
     data class Offline(val message: String) : RootState
-    data class Ready(val config: AppConfig, val username: String?) : RootState
+    data class Ready(val serverLabel: String) : RootState
 }
 
 class RootViewModel(
-    private val api: CrowdSecApi,
-    private val session: SessionHolder,
+    private val lapi: LapiBackend,
+    private val store: SecureStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<RootState>(RootState.Loading)
@@ -48,7 +47,7 @@ class RootViewModel(
 
     init {
         viewModelScope.launch {
-            if (session.restore()) check() else _state.value = needsLogin()
+            if (lapi.restore()) check() else _state.value = needsLogin()
         }
     }
 
@@ -56,38 +55,43 @@ class RootViewModel(
         _state.value = RootState.Loading
         viewModelScope.launch {
             _state.value = try {
-                val status = api.authStatus()
-                if (status.authenticated && status.passwordChangeRequired) {
-                    RootState.Offline("Your account must change its password first. Please sign in once in the browser.")
-                } else if (status.authenticated) {
-                    RootState.Ready(api.config(), status.user?.username)
-                } else {
-                    needsLogin()
-                }
-            } catch (e: ApiException) {
-                if (e.status == 401) needsLogin() else RootState.Offline(e.message ?: "Error")
+                lapi.verify()
+                ready()
+            } catch (e: BackendException) {
+                // Rejected credentials need a new login; anything else is a connectivity problem.
+                if (e.status == 401 || e.status == 403) needsLogin() else RootState.Offline(e.message ?: "Error")
             } catch (e: Exception) {
                 RootState.Offline(e.message ?: e.javaClass.simpleName)
             }
         }
     }
 
-    fun onLoggedIn() = check()
+    fun onConnected() {
+        _state.value = ready()
+    }
 
-    fun logout() {
+    fun signOut() {
         viewModelScope.launch {
-            api.logout()
+            lapi.signOut()
             _state.value = needsLogin()
         }
     }
 
-    private fun needsLogin() =
-        RootState.NeedsLogin(session.baseUrl, session.username.orEmpty())
+    private fun ready(): RootState.Ready {
+        val profile = lapi.currentProfile
+        val host = profile?.url?.substringAfter("://")?.substringBefore('/') ?: "LAPI"
+        return RootState.Ready("${profile?.machineId ?: "?"} @ $host")
+    }
+
+    private suspend fun needsLogin(): RootState.NeedsLogin {
+        val (url, machine) = store.lastConnection()
+        return RootState.NeedsLogin(url, machine)
+    }
 }
 
 @Composable
 fun AppRoot(container: AppContainer) {
-    val vm: RootViewModel = viewModel { RootViewModel(container.api, container.session) }
+    val vm: RootViewModel = viewModel { RootViewModel(container.lapi, container.store) }
     val state by vm.state.collectAsStateWithLifecycle()
 
     when (val s = state) {
@@ -96,10 +100,10 @@ fun AppRoot(container: AppContainer) {
         }
 
         is RootState.NeedsLogin -> LoginScreen(
-            container = container,
-            initialUrl = s.serverUrl,
-            initialUsername = s.username,
-            onLoggedIn = vm::onLoggedIn,
+            lapi = container.lapi,
+            initialUrl = s.url,
+            initialMachineId = s.machineId,
+            onConnected = vm::onConnected,
         )
 
         is RootState.Offline -> Column(
@@ -107,17 +111,16 @@ fun AppRoot(container: AppContainer) {
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Can't reach the server", style = MaterialTheme.typography.titleLarge)
+            Text("Can't reach the LAPI", style = MaterialTheme.typography.titleLarge)
             Text(s.message, textAlign = TextAlign.Center)
             Button(onClick = vm::check) { Text("Retry") }
-            OutlinedButton(onClick = vm::logout) { Text("Sign out / change server") }
+            OutlinedButton(onClick = vm::signOut) { Text("Sign out / change server") }
         }
 
         is RootState.Ready -> MainScaffold(
-            container = container,
-            config = s.config,
-            username = s.username,
-            onLogout = vm::logout,
+            backend = container.lapi,
+            serverLabel = s.serverLabel,
+            onSignOut = vm::signOut,
         )
     }
 }

@@ -112,3 +112,10 @@ fun LabeledValue(label: String, value: String?, mono: Boolean = false) {
         )
     }
 }
+
+private val ipv4OrRange = Regex("""^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?$""")
+private val ipv6OrRange = Regex("""^[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/\d{1,3})?$""")
+
+/** True for an IPv4/IPv6 address or CIDR range – those can be filtered by the LAPI itself. */
+fun looksLikeIpOrRange(value: String): Boolean =
+    value.isNotEmpty() && (ipv4OrRange.matches(value) || ipv6OrRange.matches(value))

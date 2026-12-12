@@ -16,38 +16,47 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
-data class StoredSession(val serverUrl: String?, val username: String?, val token: String?)
+/** Connection to one LAPI as a dedicated machine (`cscli machines add <id> --password …`). */
+data class LapiProfile(
+    val url: String,
+    val machineId: String,
+    val password: String,
+)
 
 /**
- * Persists the server URL and username in plain DataStore, and the session cookie
- * encrypted with an AES-GCM key that never leaves the Android Keystore.
+ * URL and machine ID are stored in plain DataStore; the machine password is encrypted
+ * with an AES-GCM key that never leaves the Android Keystore.
  */
 class SecureStore(private val context: Context) {
 
-    private val serverUrlKey = stringPreferencesKey("server_url")
-    private val usernameKey = stringPreferencesKey("username")
-    private val tokenKey = stringPreferencesKey("session_token_enc")
+    private val urlKey = stringPreferencesKey("lapi_url")
+    private val machineKey = stringPreferencesKey("machine_id")
+    private val passwordKey = stringPreferencesKey("machine_password_enc")
 
-    suspend fun load(): StoredSession {
+    suspend fun load(): LapiProfile? {
         val prefs = context.dataStore.data.first()
-        return StoredSession(
-            serverUrl = prefs[serverUrlKey],
-            username = prefs[usernameKey],
-            token = prefs[tokenKey]?.let(::decrypt),
-        )
+        val url = prefs[urlKey] ?: return null
+        val machine = prefs[machineKey] ?: return null
+        val password = prefs[passwordKey]?.let(::decrypt) ?: return null
+        return LapiProfile(url, machine, password)
     }
 
-    suspend fun saveServer(url: String, username: String?) {
+    /** URL and machine ID survive sign-out, so the login form can be prefilled. */
+    suspend fun lastConnection(): Pair<String, String> {
+        val prefs = context.dataStore.data.first()
+        return prefs[urlKey].orEmpty() to prefs[machineKey].orEmpty()
+    }
+
+    suspend fun save(profile: LapiProfile) {
         context.dataStore.edit { prefs ->
-            prefs[serverUrlKey] = url
-            if (username != null) prefs[usernameKey] = username else prefs.remove(usernameKey)
+            prefs[urlKey] = profile.url
+            prefs[machineKey] = profile.machineId
+            prefs[passwordKey] = encrypt(profile.password)
         }
     }
 
-    suspend fun saveToken(token: String?) {
-        context.dataStore.edit { prefs ->
-            if (token == null) prefs.remove(tokenKey) else prefs[tokenKey] = encrypt(token)
-        }
+    suspend fun forgetPassword() {
+        context.dataStore.edit { it.remove(passwordKey) }
     }
 
     // --- Keystore crypto -------------------------------------------------------------------
@@ -85,7 +94,7 @@ class SecureStore(private val context: Context) {
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "cs_mobile_session_key"
+        const val KEY_ALIAS = "cs_mobile_credentials_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_LENGTH = 12
     }

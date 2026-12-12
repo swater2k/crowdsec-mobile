@@ -1,38 +1,67 @@
 # CS Mobile
 
-Native Android companion app for [CrowdSec Web UI](https://github.com/TheDuffman85/crowdsec-web-ui).
-
-The app talks to the Web UI's HTTP API, not to the CrowdSec LAPI directly. Your LAPI stays private, and multi-instance setups, read-only roles and allowlist checks work exactly as in the browser.
+Native Android app for [CrowdSec](https://github.com/crowdsecurity/crowdsec). It talks directly to your CrowdSec Local API (LAPI). No extra dashboard or server component is needed.
 
 ## Features
 
-- Sign in with username and password, with optional TOTP
-- Dashboard with totals and top scenarios, countries, IPs and targets
-- Alerts with structured search, paging and a detail view
-- Active decisions: search, remove, and add a ban or captcha for an IP or range
-- Allowlist protection: shows the matching allowlists and asks before overriding them
-- Respects read-only users: write actions are hidden
+- Dashboard for the last 24 hours, 7 days or 30 days: alert count, active decisions, and top scenarios, countries, sources and networks
+- Alerts, newest first, with paging and a detail view including the alert's metadata
+- Search: IPs and CIDR ranges are filtered by the LAPI; scenario, country or AS are filtered in the app
+- Active decisions from your own agents and manual bans, with a "manual only" filter
+- Add a ban or captcha for an IP or range, the same way `cscli decisions add` does
+- Remove decisions
+- Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
 - Material You with dynamic colors and a dark theme
+
+Community blocklist (CAPI) and third-party list entries are left out. There are far too many of them to browse on a phone.
 
 ## Requirements
 
 - Android 8.0 (API 26) or newer
-- CrowdSec Web UI with password login enabled (SSO-only setups are not supported yet)
+- A CrowdSec LAPI that the phone can reach, ideally through your VPN
 
-## Connecting
+## Setup
 
-Enter the address you use in the browser, including a base path if you have one, for example `https://crowdsec.example.com`.
+### 1. Create a machine for the app
 
-### Behind an auth proxy (Authelia, Authentik, …)
+The app logs in as its own machine. Bouncer API keys can only read decisions.
 
-The app cannot complete a forward-auth login flow. Because the Web UI has its own login, let `/api/*` bypass the proxy for the Web UI's host, or reach the Web UI through your VPN without the proxy. The app shows a hint when it gets a redirect instead of JSON.
+```sh
+cscli machines add mobile --password '<a long random password>' -f /dev/null
+```
 
-### Self-signed certificates
+With Docker:
 
-User-installed CA certificates are trusted, so an internal CA (for example Caddy's `tls internal` or step-ca) works once its root certificate is installed on the phone. Plain `http://` is allowed for LAN/VPN use, and the app warns about it.
+```sh
+docker exec crowdsec cscli machines add mobile --password '<a long random password>' -f /dev/null
+```
+
+`-f /dev/null` keeps cscli from overwriting the agent's own credentials file.
+
+To lock the app out again:
+
+```sh
+cscli machines delete mobile
+```
+
+### 2. Make the LAPI reachable
+
+By default the LAPI often listens on `127.0.0.1:8080` only. Make it listen on an address your phone can reach, for example `listen_uri: 0.0.0.0:8080` in `config.yaml`, or publish the port in Docker.
+
+> **Do not expose the LAPI to the internet.** The machine credentials can add and remove bans. Reach it through a VPN (WireGuard, NetBird, Tailscale …) or from your LAN only.
+
+### 3. Connect
+
+Enter the LAPI URL, for example `http://192.168.1.10:8080` or `https://lapi.example.com`, together with the machine ID and password.
+
+## Connection notes
+
+- **TLS:** User-installed CA certificates are trusted, so a reverse proxy with an internal CA (for example Caddy's `tls internal` or step-ca) works once its root certificate is installed on the phone.
+- **Plain HTTP:** `http://` is allowed for LAN and VPN use, and the app shows a warning.
+- **Auth proxies:** Don't put the LAPI behind a forward-auth proxy (Authelia, Authentik …). The machine authenticates itself.
 
 ## Security
 
-- The session cookie is stored encrypted with a key held in the Android Keystore.
-- Your password is not stored.
-- Signing out ends the session on the server.
+- The machine password is stored encrypted with a key held in the Android Keystore.
+- The LAPI session token (JWT, valid for one hour) is kept in memory only and renewed automatically.
+- Signing out removes the stored password.

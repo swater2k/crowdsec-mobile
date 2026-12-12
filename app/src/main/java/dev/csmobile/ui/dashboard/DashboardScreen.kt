@@ -2,6 +2,7 @@ package dev.csmobile.ui.dashboard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,37 +29,43 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.csmobile.data.CrowdSecApi
+import dev.csmobile.data.Count
+import dev.csmobile.data.CrowdSecBackend
 import dev.csmobile.data.DashboardStats
-import dev.csmobile.data.StatItem
+import dev.csmobile.data.StatsWindow
 import dev.csmobile.ui.common.CenteredProgress
 import dev.csmobile.ui.common.ErrorState
 import dev.csmobile.ui.common.Load
 import dev.csmobile.ui.countryFlag
 import dev.csmobile.ui.shortScenario
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-class DashboardViewModel(private val api: CrowdSecApi) : ViewModel() {
+class DashboardViewModel(private val backend: CrowdSecBackend) : ViewModel() {
+    var window by mutableStateOf(StatsWindow.DAY)
+        private set
     var state by mutableStateOf<Load<DashboardStats>>(Load.Loading)
         private set
     var refreshing by mutableStateOf(false)
         private set
+    private var job: Job? = null
 
     init { load() }
 
+    fun select(newWindow: StatsWindow) {
+        if (newWindow == window) return
+        window = newWindow
+        load()
+    }
+
     fun load(pullToRefresh: Boolean = false) {
+        job?.cancel()
         if (pullToRefresh) refreshing = true else state = Load.Loading
-        viewModelScope.launch {
+        job = viewModelScope.launch {
             try {
-                var stats = api.dashboard()
-                // The server answers "pending" while it builds the first aggregate.
-                var attempts = 0
-                while (stats.pending && attempts++ < 5) {
-                    delay(1_500)
-                    stats = api.dashboard()
-                }
-                state = Load.Ok(stats)
+                state = Load.Ok(backend.dashboard(window))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 state = Load.Failed(e.message ?: e.javaClass.simpleName)
             } finally {
@@ -69,18 +77,31 @@ class DashboardViewModel(private val api: CrowdSecApi) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(api: CrowdSecApi, username: String?, onLogout: () -> Unit) {
-    val vm: DashboardViewModel = viewModel { DashboardViewModel(api) }
+fun DashboardScreen(backend: CrowdSecBackend, serverLabel: String, onSignOut: () -> Unit) {
+    val vm: DashboardViewModel = viewModel { DashboardViewModel(backend) }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Dashboard") },
+            title = {
+                Column {
+                    Text("Dashboard")
+                    Text(serverLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            },
             actions = {
-                IconButton(onClick = onLogout) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sign out ${username.orEmpty()}")
+                IconButton(onClick = onSignOut) {
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sign out")
                 }
             },
         )
+        Row(
+            Modifier.padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatsWindow.entries.forEach { w ->
+                FilterChip(selected = vm.window == w, onClick = { vm.select(w) }, label = { Text(w.label) })
+            }
+        }
         when (val s = vm.state) {
             Load.Loading -> CenteredProgress()
             is Load.Failed -> ErrorState(s.message) { vm.load() }
@@ -100,47 +121,65 @@ private fun DashboardContent(stats: DashboardStats) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        contentPadding = PaddingValues(16.dp),
     ) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard("Alerts", stats.totals.alerts, Modifier.weight(1f))
-                StatCard("Decisions", stats.totals.decisions, Modifier.weight(1f))
+                StatCard(
+                    "Alerts (${stats.window.label})",
+                    if (stats.truncated) "${stats.alerts}+" else "${stats.alerts}",
+                    null,
+                    Modifier.weight(1f),
+                )
+                StatCard(
+                    "Active decisions",
+                    "${stats.activeDecisions}",
+                    if (stats.manualDecisions > 0) "${stats.manualDecisions} manual" else null,
+                    Modifier.weight(1f),
+                )
             }
         }
-        if (stats.stale) {
+        if (stats.truncated) {
             item {
                 Text(
-                    "Data may be outdated – the server is still refreshing its cache.",
+                    "More alerts than the app fetches at once – the top lists cover the newest ones.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         item { TopList("Top scenarios", stats.topScenarios) { shortScenario(it.label) } }
-        item { TopList("Top countries", stats.topCountries) { "${countryFlag(it.countryCode)} ${it.label}".trim() } }
-        item { TopList("Top IPs", stats.topIPs) { it.label } }
-        item { TopList("Top targets", stats.topTargets) { it.label } }
-    }
-}
-
-@Composable
-private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text("$value", style = MaterialTheme.typography.displaySmall)
+        item { TopList("Top countries", stats.topCountries) { "${countryFlag(it.extra)} ${it.label}".trim() } }
+        item { TopList("Top sources", stats.topSources) { it.label } }
+        item { TopList("Top networks (AS)", stats.topAs) { it.label } }
+        item {
+            Text(
+                "Community blocklist entries are not included.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
 @Composable
-private fun TopList(title: String, items: List<StatItem>, label: (StatItem) -> String) {
+private fun StatCard(label: String, value: String, hint: String?, modifier: Modifier = Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(value, style = MaterialTheme.typography.displaySmall)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun TopList(title: String, items: List<Count>, label: (Count) -> String) {
     if (items.isEmpty()) return
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            items.take(5).forEach { item ->
+            items.forEach { item ->
                 Row(Modifier.fillMaxWidth()) {
                     Text(
                         label(item),

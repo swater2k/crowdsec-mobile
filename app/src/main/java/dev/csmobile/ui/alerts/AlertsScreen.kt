@@ -19,44 +19,81 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.csmobile.data.AlertSummary
-import dev.csmobile.data.CrowdSecApi
-import dev.csmobile.data.Paginated
+import dev.csmobile.data.CrowdSecBackend
+import dev.csmobile.data.LapiAlert
 import dev.csmobile.ui.common.CenteredProgress
 import dev.csmobile.ui.common.EmptyState
 import dev.csmobile.ui.common.ErrorState
 import dev.csmobile.ui.common.PagedListViewModel
 import dev.csmobile.ui.common.Pill
 import dev.csmobile.ui.common.SearchField
+import dev.csmobile.ui.common.looksLikeIpOrRange
 import dev.csmobile.ui.countryFlag
 import dev.csmobile.ui.relativeTime
 import dev.csmobile.ui.shortScenario
 
-class AlertsViewModel(private val api: CrowdSecApi) : PagedListViewModel<AlertSummary>() {
+class AlertsViewModel(private val backend: CrowdSecBackend) : PagedListViewModel<LapiAlert>() {
+
+    override val pageSize = 50
+
+    /** What the user typed. IPs and ranges are filtered by the LAPI, anything else locally. */
+    var query by mutableStateOf("")
+    private var serverFilter: String? = null
+    var localFilter by mutableStateOf("")
+        private set
+
     init { reload() }
-    override suspend fun fetch(page: Int, query: String?): Paginated<AlertSummary> = api.alerts(page, query)
-    override fun keyOf(item: AlertSummary) = "${item.instanceId}:${item.id}"
+
+    fun search() {
+        val q = query.trim()
+        if (looksLikeIpOrRange(q)) {
+            localFilter = ""
+            if (serverFilter != q) { serverFilter = q; reload() }
+        } else {
+            localFilter = q
+            if (serverFilter != null) { serverFilter = null; reload() }
+        }
+    }
+
+    val visibleItems: List<LapiAlert>
+        get() {
+            val f = localFilter.lowercase()
+            if (f.isEmpty()) return items
+            return items.filter { a ->
+                listOfNotNull(a.scenario, a.source?.cn, a.source?.asName, a.source?.display, a.machineId)
+                    .any { it.lowercase().contains(f) }
+            }
+        }
+
+    override suspend fun fetch(after: LapiAlert?): List<LapiAlert> =
+        backend.alerts(before = after, ipOrRange = serverFilter, limit = pageSize)
+
+    override fun keyOf(item: LapiAlert) = item.id.toString()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlertsScreen(api: CrowdSecApi, onOpen: (AlertSummary) -> Unit) {
-    val vm: AlertsViewModel = viewModel { AlertsViewModel(api) }
+fun AlertsScreen(backend: CrowdSecBackend, onOpen: (LapiAlert) -> Unit) {
+    val vm: AlertsViewModel = viewModel { AlertsViewModel(backend) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(if (vm.total > 0) "Alerts (${vm.total})" else "Alerts") })
+        TopAppBar(title = { Text("Alerts") })
         SearchField(
             value = vm.query,
             onValueChange = { vm.query = it },
-            onSearch = { vm.reload() },
-            placeholder = "e.g. scenario:ssh AND country=DE",
+            onSearch = vm::search,
+            placeholder = "IP, range, scenario, country, AS …",
         )
         val error = vm.error
+        val visible = vm.visibleItems
         when {
             vm.initialLoading -> CenteredProgress()
             error != null && vm.items.isEmpty() -> ErrorState(error) { vm.reload() }
@@ -65,11 +102,11 @@ fun AlertsScreen(api: CrowdSecApi, onOpen: (AlertSummary) -> Unit) {
                 onRefresh = { vm.reload(pullToRefresh = true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (vm.items.isEmpty()) {
-                    EmptyState("No alerts")
+                if (visible.isEmpty() && !vm.hasMore) {
+                    EmptyState(if (vm.items.isEmpty()) "No alerts" else "No loaded alert matches \"${vm.localFilter}\"")
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
-                        items(vm.items, key = vm::keyOf) { alert ->
+                        items(visible, key = vm::keyOf) { alert ->
                             AlertRow(alert, onClick = { onOpen(alert) })
                             HorizontalDivider()
                         }
@@ -89,7 +126,8 @@ fun AlertsScreen(api: CrowdSecApi, onOpen: (AlertSummary) -> Unit) {
 }
 
 @Composable
-private fun AlertRow(alert: AlertSummary, onClick: () -> Unit) {
+private fun AlertRow(alert: LapiAlert, onClick: () -> Unit) {
+    val active = alert.activeDecisions().size
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -108,25 +146,21 @@ private fun AlertRow(alert: AlertSummary, onClick: () -> Unit) {
             Text(
                 listOfNotNull(
                     "${countryFlag(alert.source?.cn)} ${alert.source?.display ?: "?"}".trim(),
-                    alert.target,
-                ).joinToString(" → "),
+                    alert.source?.asName?.takeIf { it.isNotBlank() },
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOfNotNull(relativeTime(alert.createdAt), alert.instanceName).joinToString(" · "),
+                listOfNotNull(relativeTime(alert.createdAt), alert.machineId).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (alert.activeDecisions > 0) {
-                Pill(
-                    "${alert.activeDecisions} active",
-                    MaterialTheme.colorScheme.errorContainer,
-                    MaterialTheme.colorScheme.onErrorContainer,
-                )
+            if (active > 0) {
+                Pill("$active active", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
             }
             if (alert.simulated) {
                 Pill("sim", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)

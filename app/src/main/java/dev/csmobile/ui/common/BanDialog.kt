@@ -21,21 +21,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import dev.csmobile.data.ApiException
-import dev.csmobile.data.CrowdSecApi
+import dev.csmobile.data.CrowdSecBackend
 import kotlinx.coroutines.launch
 
-private val durations = listOf("1h", "4h", "1d", "7d", "30d")
+// Go durations as the LAPI expects them (no "d" unit).
+private val durations = listOf("1h" to "1h", "4h" to "4h", "1 day" to "24h", "7 days" to "168h", "30 days" to "720h")
 private val types = listOf("ban", "captcha")
 
 /**
- * Adds a manual decision on all instances. Handles the Web UI's allowlist check (HTTP 409
- * `ALLOWLISTED`) by showing the matching allowlists and offering an explicit override.
+ * Adds a manual decision like `cscli decisions add`: it first asks the LAPI whether an
+ * allowlist covers the value and only overrides it after explicit confirmation.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BanDialog(
-    api: CrowdSecApi,
+    backend: CrowdSecBackend,
     initialValue: String = "",
     onDismiss: () -> Unit,
     onDone: (String) -> Unit,
@@ -47,21 +47,25 @@ fun BanDialog(
     var reason by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var allowlisted by remember { mutableStateOf<List<String>?>(null) }
+    var allowlistedBy by remember { mutableStateOf<String?>(null) }
 
-    fun submit(bypass: Boolean) {
+    val valid = looksLikeIpOrRange(value.trim())
+
+    fun submit(bypassAllowlist: Boolean) {
         busy = true
         error = null
         scope.launch {
             try {
-                api.addDecision(value, duration, type, reason, bypassAllowlist = bypass)
-                onDone("${type.replaceFirstChar(Char::uppercase)} for ${value.trim()} ($duration) added")
-            } catch (e: ApiException) {
-                if (e.code == "ALLOWLISTED") {
-                    allowlisted = CrowdSecApi.allowlistReasons(e).ifEmpty { listOf(e.message ?: "") }
-                } else {
-                    error = e.message
+                if (!bypassAllowlist) {
+                    val match = backend.checkAllowlist(value)
+                    if (match != null) {
+                        allowlistedBy = match
+                        return@launch
+                    }
                 }
+                backend.addDecision(value, duration, type, reason)
+                val label = durations.firstOrNull { it.second == duration }?.first ?: duration
+                onDone("${type.replaceFirstChar(Char::uppercase)} for ${value.trim()} ($label) added")
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {
@@ -70,24 +74,25 @@ fun BanDialog(
         }
     }
 
-    val blocked = allowlisted
+    val blocked = allowlistedBy
     if (blocked != null) {
         AlertDialog(
-            onDismissRequest = onDismiss,
+            onDismissRequest = { if (!busy) onDismiss() },
             title = { Text("${value.trim()} is allowlisted") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    blocked.forEach { Text("• $it") }
+                    Text("Matched by: $blocked")
                     Text(
-                        "Adding the decision anyway overrides the allowlist. The Web UI records this in its audit log.",
+                        "Adding the decision anyway overrides the allowlist for this value.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = { submit(bypass = true) }) { Text("Add anyway") }
+                TextButton(enabled = !busy, onClick = { submit(bypassAllowlist = true) }) { Text("Add anyway") }
             },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
         )
         return
     }
@@ -103,13 +108,14 @@ fun BanDialog(
                     label = { Text("IP or range") },
                     placeholder = { Text("203.0.113.7 or 198.51.100.0/24") },
                     singleLine = true,
+                    isError = value.isNotEmpty() && !valid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text("Duration", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    durations.forEach { d ->
-                        FilterChip(selected = duration == d, onClick = { duration = d }, label = { Text(d) })
+                    durations.forEach { (label, d) ->
+                        FilterChip(selected = duration == d, onClick = { duration = d }, label = { Text(label) })
                     }
                 }
                 Text("Type", style = MaterialTheme.typography.labelLarge)
@@ -129,9 +135,7 @@ fun BanDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && value.isNotBlank(), onClick = { submit(bypass = false) }) {
-                Text("Add")
-            }
+            TextButton(enabled = !busy && valid, onClick = { submit(bypassAllowlist = false) }) { Text("Add") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
     )
