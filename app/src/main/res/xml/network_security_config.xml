@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Homelab-freundlich:
+  - Vom Nutzer installierte CAs werden akzeptiert (z. B. Caddy-internal-CA, Step-CA).
+  - Klartext-HTTP ist erlaubt, damit reine LAN-Adressen funktionieren. Die App warnt beim Login davor.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

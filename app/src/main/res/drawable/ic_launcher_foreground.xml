@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Platzhalter: schlichter Schild-Umriss mit Häkchen (108dp-Raster, Inhalt in der sicheren 66dp-Zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,30 L74,38 L74,54 C74,66 65,75 54,79 C43,75 34,66 34,54 L34,38 Z" />
+    <path
+        android:fillColor="#1F2A44"
+        android:pathData="M48.5,62 L41,54.5 L44.5,51 L48.5,55 L63.5,40 L67,43.5 Z" />
+</vector>
