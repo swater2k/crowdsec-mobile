@@ -77,18 +77,20 @@ class ComponentsViewModel(private val container: AppContainer) : ViewModel() {
         private set
     private var job: Job? = null
 
-    val suggestedUrl: String get() = MetricsClient.suggestUrl(container.lapi.currentProfile?.url)
+    /** The metrics endpoint is stored per profile. */
+    private val profile get() = container.profiles.active.value
+
+    val suggestedUrl: String get() = MetricsClient.suggestUrl(profile?.url)
 
     init {
-        viewModelScope.launch {
-            metricsUrl = container.store.metricsUrl().orEmpty()
-            if (metricsUrl!!.isNotEmpty()) refresh() else editing = true
-        }
+        metricsUrl = profile?.metricsUrl.orEmpty()
+        if (metricsUrl!!.isNotEmpty()) refresh() else editing = true
     }
 
     fun save(url: String) {
+        val p = profile ?: return
         viewModelScope.launch {
-            container.store.saveMetricsUrl(url)
+            container.profiles.update(p.copy(metricsUrl = url.trim().ifEmpty { null }))
             metricsUrl = url.trim()
             editing = false
             current = null

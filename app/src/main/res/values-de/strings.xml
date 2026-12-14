@@ -9,7 +9,6 @@
     <string name="back">Zurück</string>
     <string name="clear">Leeren</string>
     <string name="settings">Einstellungen</string>
-    <string name="sign_out">Abmelden</string>
     <string name="nav_dashboard">Dashboard</string>
     <string name="nav_alerts">Alerts</string>
     <string name="nav_decisions">Sperren</string>
@@ -18,7 +17,6 @@
     <string name="pill_active">%d aktiv</string>
     <string name="not_signed_in">Nicht angemeldet</string>
     <string name="offline_title">LAPI nicht erreichbar</string>
-    <string name="offline_change_server">Abmelden / Server wechseln</string>
     <string name="login_title">Mit deiner CrowdSec-LAPI verbinden</string>
     <string name="login_intro">Die App meldet sich als eigene Maschine an. Lege sie auf dem LAPI-Host an:</string>
     <string name="login_warning">Mach die LAPI nur über VPN oder LAN erreichbar – mit diesen Zugangsdaten lassen sich Sperren setzen und aufheben.</string>
@@ -169,7 +167,6 @@
     <string name="widget_refreshing">Aktualisiere …</string>
     <string name="widget_updated">Aktualisiert %s</string>
     <string name="widget_no_network">Kein WLAN oder VPN</string>
-    <string name="err_not_connected">Nicht verbunden</string>
     <string name="err_login_rejected">Anmeldung abgelehnt (%s). Prüfe Machine-ID und Passwort und ob die Maschine validiert ist (cscli machines list).</string>
     <string name="err_login_failed">Anmeldung fehlgeschlagen (HTTP %1$d): %2$s</string>
     <string name="err_no_token">Die LAPI hat ohne Token geantwortet</string>
@@ -227,6 +224,19 @@
     <string name="err_metrics_refused">Verbindung abgelehnt. Stellt die LAPI ihre Metriken unter dieser Adresse bereit (prometheus.listen_addr), und lässt die Firewall dieses Gerät zu?</string>
     <string name="err_metrics_timeout">Keine Antwort vom Metrik-Endpunkt. Lässt die Firewall dieses Gerät auf Port 6060 zu?</string>
     <string name="err_metrics_http">Der Metrik-Endpunkt antwortete mit HTTP %d.</string>
+    <string name="profile_switch">Profil wechseln</string>
+    <string name="profiles_title">Profile</string>
+    <string name="profiles_manage">Profile verwalten</string>
+    <string name="profiles_add">Profil hinzufügen</string>
+    <string name="profiles_edit">Profil bearbeiten</string>
+    <string name="profiles_remove">Profil entfernen</string>
+    <string name="profiles_remove_confirm">Profil „%s“ von diesem Gerät entfernen? Die Maschine bleibt in der LAPI bestehen; dort mit cscli machines delete löschen.</string>
+    <string name="profiles_name">Name</string>
+    <string name="profiles_password_keep">Leer lassen, um das bisherige Passwort zu behalten</string>
+    <string name="profiles_save">Speichern</string>
+    <string name="profiles_saved">Profil gespeichert</string>
+    <string name="login_title_add">Weitere CrowdSec-LAPI hinzufügen</string>
+    <string name="login_name_hint">Wird beim Wechseln angezeigt; ohne Eingabe der Hostname</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d neue Sperre</item>
         <item quantity="other">%d neue Sperren</item>

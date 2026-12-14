@@ -11,7 +11,6 @@
     <string name="back">Back</string>
     <string name="clear">Clear</string>
     <string name="settings">Settings</string>
-    <string name="sign_out">Sign out</string>
     <string name="nav_dashboard">Dashboard</string>
     <string name="nav_alerts">Alerts</string>
     <string name="nav_decisions">Decisions</string>
@@ -20,7 +19,6 @@
     <string name="pill_active">%d active</string>
     <string name="not_signed_in">Not signed in</string>
     <string name="offline_title">Can\'t reach the LAPI</string>
-    <string name="offline_change_server">Sign out / change server</string>
     <string name="login_title">Connect to your CrowdSec LAPI</string>
     <string name="login_intro">The app signs in as its own machine. Create one on the LAPI host:</string>
     <string name="login_warning">Only expose the LAPI through your VPN or LAN – these credentials can add and remove bans.</string>
@@ -171,7 +169,6 @@
     <string name="widget_refreshing">Refreshing …</string>
     <string name="widget_updated">Updated %s</string>
     <string name="widget_no_network">No Wi-Fi or VPN</string>
-    <string name="err_not_connected">Not connected</string>
     <string name="err_login_rejected">Login rejected (%s). Check machine ID and password, and that the machine is validated (cscli machines list).</string>
     <string name="err_login_failed">Login failed (HTTP %1$d): %2$s</string>
     <string name="err_no_token">The LAPI answered without a token</string>
@@ -229,6 +226,19 @@
     <string name="err_metrics_refused">Connection refused. Does the LAPI expose its metrics at this address (prometheus.listen_addr), and does the firewall allow this device?</string>
     <string name="err_metrics_timeout">No answer from the metrics endpoint. Does the firewall allow this device on port 6060?</string>
     <string name="err_metrics_http">The metrics endpoint answered with HTTP %d.</string>
+    <string name="profile_switch">Switch profile</string>
+    <string name="profiles_title">Profiles</string>
+    <string name="profiles_manage">Manage profiles</string>
+    <string name="profiles_add">Add profile</string>
+    <string name="profiles_edit">Edit profile</string>
+    <string name="profiles_remove">Remove profile</string>
+    <string name="profiles_remove_confirm">Remove the profile “%s” from this device? The machine stays on the LAPI; delete it there with cscli machines delete.</string>
+    <string name="profiles_name">Name</string>
+    <string name="profiles_password_keep">Leave empty to keep the current password</string>
+    <string name="profiles_save">Save</string>
+    <string name="profiles_saved">Profile saved</string>
+    <string name="login_title_add">Add another CrowdSec LAPI</string>
+    <string name="login_name_hint">Shown when switching profiles; defaults to the host</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d new decision</item>
         <item quantity="other">%d new decisions</item>

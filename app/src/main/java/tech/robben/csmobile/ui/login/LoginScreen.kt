@@ -2,6 +2,7 @@ package tech.robben.csmobile.ui.login
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -15,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import tech.robben.csmobile.R
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -32,19 +33,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import tech.robben.csmobile.data.LapiBackend
-import tech.robben.csmobile.data.LapiProfile
 import kotlinx.coroutines.launch
+import tech.robben.csmobile.R
+import tech.robben.csmobile.data.LapiProfile
+import tech.robben.csmobile.data.ProfileManager
 
 class LoginViewModel(
-    private val lapi: LapiBackend,
+    private val profiles: ProfileManager,
     private val missingUrlMessage: String,
-    initialUrl: String,
-    initialMachineId: String,
 ) : ViewModel() {
 
-    var url by mutableStateOf(initialUrl)
-    var machineId by mutableStateOf(initialMachineId.ifEmpty { "mobile" })
+    var name by mutableStateOf("")
+    var url by mutableStateOf("")
+    var machineId by mutableStateOf("mobile")
     var password by mutableStateOf("")
     var busy by mutableStateOf(false)
         private set
@@ -62,7 +63,15 @@ class LoginViewModel(
             try {
                 val normalized = normalizeUrl(url)
                 url = normalized
-                lapi.connect(LapiProfile(normalized, machineId.trim(), password))
+                profiles.add(
+                    LapiProfile(
+                        id = LapiProfile.newId(),
+                        name = name.trim().ifEmpty { LapiProfile.defaultName(normalized) },
+                        url = normalized,
+                        machineId = machineId.trim(),
+                        password = password,
+                    )
+                )
                 password = ""
                 onConnected()
             } catch (e: Exception) {
@@ -82,15 +91,19 @@ class LoginViewModel(
     }
 }
 
+/**
+ * Adds a LAPI profile. [firstProfile] shows the welcome texts; [onCancel] null hides the
+ * cancel button (nothing to go back to).
+ */
 @Composable
 fun LoginScreen(
-    lapi: LapiBackend,
-    initialUrl: String,
-    initialMachineId: String,
+    profiles: ProfileManager,
+    firstProfile: Boolean,
     onConnected: () -> Unit,
+    onCancel: (() -> Unit)?,
 ) {
     val missingUrl = stringResource(R.string.login_url_missing)
-    val vm: LoginViewModel = viewModel { LoginViewModel(lapi, missingUrl, initialUrl, initialMachineId) }
+    val vm: LoginViewModel = viewModel(key = "login:$firstProfile") { LoginViewModel(profiles, missingUrl) }
 
     Column(
         modifier = Modifier
@@ -101,11 +114,11 @@ fun LoginScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineSmall)
         Text(
-            stringResource(R.string.login_intro),
-            style = MaterialTheme.typography.bodyMedium,
+            stringResource(if (firstProfile) R.string.login_title else R.string.login_title_add),
+            style = MaterialTheme.typography.headlineSmall,
         )
+        Text(stringResource(R.string.login_intro), style = MaterialTheme.typography.bodyMedium)
         Card(Modifier.fillMaxWidth()) {
             Text(
                 "cscli machines add ${vm.machineId.ifBlank { "mobile" }} --password '<password>' -f /dev/null",
@@ -146,7 +159,16 @@ fun LoginScreen(
             label = { Text(stringResource(R.string.login_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = vm.name,
+            onValueChange = { vm.name = it },
+            label = { Text(stringResource(R.string.profiles_name)) },
+            supportingText = { Text(stringResource(R.string.login_name_hint)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -154,13 +176,20 @@ fun LoginScreen(
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
 
-        Button(
-            onClick = { vm.connect(onConnected) },
-            enabled = !vm.busy && vm.machineId.isNotBlank() && vm.password.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (vm.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text(stringResource(R.string.login_connect))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            if (onCancel != null) {
+                OutlinedButton(onClick = onCancel, enabled = !vm.busy, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+            Button(
+                onClick = { vm.connect(onConnected) },
+                enabled = !vm.busy && vm.machineId.isNotBlank() && vm.password.isNotEmpty(),
+                modifier = Modifier.weight(1f),
+            ) {
+                if (vm.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Text(stringResource(R.string.login_connect))
+            }
         }
     }
 }

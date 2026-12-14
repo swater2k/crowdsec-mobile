@@ -40,8 +40,8 @@ import javax.net.ssl.SSLException
  * machine credentials.
  */
 class LapiBackend(
-    private val store: SecureStore,
     private val context: Context,
+    initialProfile: LapiProfile,
 ) : CrowdSecBackend {
 
     /** User-facing texts come from resources so they follow the app language. */
@@ -70,44 +70,24 @@ class LapiBackend(
         }
     }
 
-    @Volatile private var profile: LapiProfile? = null
-    private var token: String? = null
+    @Volatile private var profile: LapiProfile = initialProfile
+    @Volatile private var token: String? = null
     private var tokenExpiry: Instant = Instant.EPOCH
     private val authMutex = Mutex()
 
-    val currentProfile: LapiProfile? get() = profile
+    val currentProfile: LapiProfile get() = profile
 
-    // --- Connection lifecycle -----------------------------------------------------------------
-
-    /** Loads stored credentials. Returns false when the user has to sign in. */
-    suspend fun restore(): Boolean {
-        profile = store.load()
-        return profile != null
-    }
-
-    /** For background work: loads the stored profile if the app process was just started. */
-    suspend fun ensureRestored(): Boolean = profile != null || restore()
-
-    /** Tries the credentials and stores them only if the LAPI accepts them. */
-    suspend fun connect(newProfile: LapiProfile) {
-        authMutex.withLock {
-            profile = newProfile
+    /** Takes over edited profile data; new credentials invalidate the token. */
+    fun update(newProfile: LapiProfile) {
+        val old = profile
+        profile = newProfile
+        if (old.url != newProfile.url || old.machineId != newProfile.machineId || old.password != newProfile.password) {
             token = null
-            login()
         }
-        store.save(newProfile)
     }
 
     override suspend fun verify() {
         authMutex.withLock { login() }
-    }
-
-    override suspend fun signOut() {
-        authMutex.withLock {
-            token = null
-            profile = null
-        }
-        store.forgetPassword()
     }
 
     // --- Alerts -------------------------------------------------------------------------------
@@ -193,7 +173,7 @@ class LapiBackend(
     override suspend fun addDecision(value: String, duration: String, type: String, reason: String) {
         val target = value.trim()
         val scope = if ('/' in target) "Range" else "Ip"
-        val machine = profile?.machineId ?: "mobile"
+        val machine = profile.machineId
         val scenario = reason.trim().ifEmpty { "manual '$type' from '$machine'" }
         val now = DateTimeFormatter.ISO_INSTANT.format(Instant.now().truncatedTo(ChronoUnit.SECONDS))
 
@@ -282,7 +262,7 @@ class LapiBackend(
 
     /** Must be called with [authMutex] held. */
     private suspend fun login(): String {
-        val p = profile ?: throw BackendException(str(R.string.err_not_connected))
+        val p = profile
         val body = json.encodeToString(WatcherAuthRequest.serializer(), WatcherAuthRequest(p.machineId, p.password))
         val (status, text) = raw(HttpMethod.Post, "/v1/watchers/login", body, emptyList(), bearer = null)
         if (status !in 200..299) {
@@ -330,7 +310,7 @@ class LapiBackend(
         query: List<Pair<String, String>>,
         bearer: String?,
     ): Pair<Int, String> {
-        val base = profile?.url?.trimEnd('/') ?: throw BackendException(str(R.string.err_not_connected))
+        val base = profile.url.trimEnd('/')
 
         val response = try {
             client.request(base + path) {

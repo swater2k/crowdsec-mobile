@@ -8,7 +8,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -16,57 +20,121 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
-/** Connection to one LAPI as a dedicated machine (`cscli machines add <id> --password …`). */
+/** One LAPI the app signs in to as a dedicated machine (`cscli machines add <id> --password …`). */
 data class LapiProfile(
+    val id: String,
+    val name: String,
     val url: String,
     val machineId: String,
     val password: String,
+    /** Prometheus endpoint of this LAPI; only for the machines & bouncers view. */
+    val metricsUrl: String? = null,
+) {
+    /** "machine @ host", used where the name alone could be ambiguous. */
+    val host: String get() = url.substringAfter("://").substringBefore('/')
+
+    companion object {
+        fun newId(): String = UUID.randomUUID().toString()
+
+        /** Default display name: the host without port. */
+        fun defaultName(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')
+    }
+}
+
+/** How a profile is persisted: the password is encrypted with a Keystore key. */
+@Serializable
+private data class StoredProfile(
+    val id: String,
+    val name: String,
+    val url: String,
+    val machineId: String,
+    val passwordEnc: String,
+    val metricsUrl: String? = null,
 )
 
 /**
- * URL and machine ID are stored in plain DataStore; the machine password is encrypted
- * with an AES-GCM key that never leaves the Android Keystore.
+ * Stores all LAPI profiles and which one is active. Passwords are encrypted with an
+ * AES-GCM key that never leaves the Android Keystore.
  */
 class SecureStore(private val context: Context) {
 
-    private val urlKey = stringPreferencesKey("lapi_url")
-    private val machineKey = stringPreferencesKey("machine_id")
-    private val passwordKey = stringPreferencesKey("machine_password_enc")
-    private val metricsUrlKey = stringPreferencesKey("metrics_url")
+    private val profilesKey = stringPreferencesKey("profiles_v2")
+    private val activeKey = stringPreferencesKey("active_profile")
 
-    suspend fun load(): LapiProfile? {
-        val prefs = context.dataStore.data.first()
-        val url = prefs[urlKey] ?: return null
-        val machine = prefs[machineKey] ?: return null
-        val password = prefs[passwordKey]?.let(::decrypt) ?: return null
-        return LapiProfile(url, machine, password)
-    }
+    // Single-profile keys of versions up to 0.5, migrated once.
+    private val legacyUrlKey = stringPreferencesKey("lapi_url")
+    private val legacyMachineKey = stringPreferencesKey("machine_id")
+    private val legacyPasswordKey = stringPreferencesKey("machine_password_enc")
+    private val legacyMetricsKey = stringPreferencesKey("metrics_url")
 
-    /** URL and machine ID survive sign-out, so the login form can be prefilled. */
-    suspend fun lastConnection(): Pair<String, String> {
-        val prefs = context.dataStore.data.first()
-        return prefs[urlKey].orEmpty() to prefs[machineKey].orEmpty()
-    }
+    private val json = Json { ignoreUnknownKeys = true }
+    private val listSerializer = ListSerializer(StoredProfile.serializer())
 
-    suspend fun save(profile: LapiProfile) {
-        context.dataStore.edit { prefs ->
-            prefs[urlKey] = profile.url
-            prefs[machineKey] = profile.machineId
-            prefs[passwordKey] = encrypt(profile.password)
+    suspend fun profiles(): List<LapiProfile> {
+        migrateLegacy()
+        return stored().mapNotNull { s ->
+            val password = decrypt(s.passwordEnc) ?: return@mapNotNull null
+            LapiProfile(s.id, s.name, s.url, s.machineId, password, s.metricsUrl)
         }
     }
 
-    /** Prometheus endpoint of the LAPI; optional, only for the machines & bouncers view. */
-    suspend fun metricsUrl(): String? = context.dataStore.data.first()[metricsUrlKey]
+    suspend fun activeId(): String? {
+        migrateLegacy()
+        return context.dataStore.data.first()[activeKey]
+    }
 
-    suspend fun saveMetricsUrl(url: String?) {
+    suspend fun setActive(id: String?) {
+        context.dataStore.edit { if (id == null) it.remove(activeKey) else it[activeKey] = id }
+    }
+
+    /** Adds the profile or replaces the one with the same ID. */
+    suspend fun upsert(profile: LapiProfile) {
+        val entry = StoredProfile(
+            profile.id, profile.name, profile.url, profile.machineId,
+            encrypt(profile.password), profile.metricsUrl?.takeIf { it.isNotBlank() },
+        )
         context.dataStore.edit { prefs ->
-            if (url.isNullOrBlank()) prefs.remove(metricsUrlKey) else prefs[metricsUrlKey] = url.trim()
+            val list = decodeList(prefs[profilesKey]).filterNot { it.id == profile.id } + entry
+            prefs[profilesKey] = json.encodeToString(listSerializer, list)
         }
     }
 
-    suspend fun forgetPassword() {
-        context.dataStore.edit { it.remove(passwordKey) }
+    suspend fun remove(id: String) {
+        context.dataStore.edit { prefs ->
+            val list = decodeList(prefs[profilesKey]).filterNot { it.id == id }
+            prefs[profilesKey] = json.encodeToString(listSerializer, list)
+            if (prefs[activeKey] == id) {
+                val next = list.firstOrNull()?.id
+                if (next == null) prefs.remove(activeKey) else prefs[activeKey] = next
+            }
+        }
+    }
+
+    private suspend fun stored(): List<StoredProfile> = decodeList(context.dataStore.data.first()[profilesKey])
+
+    private fun decodeList(raw: String?): List<StoredProfile> =
+        raw?.let { runCatching { json.decodeFromString(listSerializer, it) }.getOrNull() }.orEmpty()
+
+    /** Turns the single profile of older versions into the first entry of the list. */
+    private suspend fun migrateLegacy() {
+        context.dataStore.edit { prefs ->
+            val url = prefs[legacyUrlKey] ?: return@edit
+            val machine = prefs[legacyMachineKey]
+            val passwordEnc = prefs[legacyPasswordKey]
+            if (machine != null && passwordEnc != null && decrypt(passwordEnc) != null) {
+                val entry = StoredProfile(
+                    id = LapiProfile.newId(),
+                    name = LapiProfile.defaultName(url),
+                    url = url,
+                    machineId = machine,
+                    passwordEnc = passwordEnc,
+                    metricsUrl = prefs[legacyMetricsKey],
+                )
+                prefs[profilesKey] = json.encodeToString(listSerializer, decodeList(prefs[profilesKey]) + entry)
+                prefs[activeKey] = entry.id
+            }
+            listOf(legacyUrlKey, legacyMachineKey, legacyPasswordKey, legacyMetricsKey).forEach { prefs.remove(it) }
+        }
     }
 
     // --- Keystore crypto -------------------------------------------------------------------

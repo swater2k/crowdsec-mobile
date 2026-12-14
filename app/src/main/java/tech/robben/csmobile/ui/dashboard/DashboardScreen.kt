@@ -1,6 +1,9 @@
 package tech.robben.csmobile.ui.dashboard
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,9 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -22,8 +29,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import tech.robben.csmobile.data.Count
 import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.data.DashboardStats
+import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.data.StatsWindow
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
@@ -82,26 +92,60 @@ class DashboardViewModel(private val backend: CrowdSecBackend) : ViewModel() {
 @Composable
 fun DashboardScreen(
     backend: CrowdSecBackend,
-    serverLabel: String,
-    onSignOut: () -> Unit,
+    profile: LapiProfile,
+    profiles: List<LapiProfile>,
+    onSwitchProfile: (String) -> Unit,
+    onManageProfiles: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val vm: DashboardViewModel = viewModel { DashboardViewModel(backend) }
+    var switcherOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
-                Column {
-                    Text(stringResource(R.string.dashboard_title))
-                    Text(serverLabel, style = MaterialTheme.typography.labelSmall)
+                // Tapping the profile name opens the profile switcher.
+                Box {
+                    Column(
+                        Modifier.clickable { switcherOpen = true },
+                    ) {
+                        Text(stringResource(R.string.dashboard_title))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(profile.name, style = MaterialTheme.typography.labelMedium)
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = stringResource(R.string.profile_switch),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    DropdownMenu(expanded = switcherOpen, onDismissRequest = { switcherOpen = false }) {
+                        profiles.forEach { p ->
+                            DropdownMenuItem(
+                                text = { Text(p.name) },
+                                leadingIcon = {
+                                    if (p.id == profile.id) Icon(Icons.Filled.Check, contentDescription = null)
+                                },
+                                onClick = {
+                                    switcherOpen = false
+                                    onSwitchProfile(p.id)
+                                },
+                            )
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.profiles_manage)) },
+                            onClick = {
+                                switcherOpen = false
+                                onManageProfiles()
+                            },
+                        )
+                    }
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
-                }
-                IconButton(onClick = onSignOut) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = stringResource(R.string.sign_out))
                 }
             },
         )

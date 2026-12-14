@@ -1,0 +1,1 @@
+Several LAPI profiles: switch on the dashboard, manage them, notifications for all profiles.

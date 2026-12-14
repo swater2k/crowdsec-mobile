@@ -14,6 +14,7 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Unban by filter: all decisions for an IP/range or an exact scenario at once
 - Manage tab: view allowlists (read-only), activity of machines and bouncers (from the LAPI metrics)
 - Delete alerts (single or all for an IP) – only from IPs listed in the LAPI's `trusted_ips`
+- Several LAPIs as profiles; switch on the dashboard, notifications cover all profiles
 - Notifications (see below)
 - Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
 - English and German; on Android 13+ the language can be set per app
@@ -59,6 +60,10 @@ By default the LAPI often listens on `127.0.0.1:8080` only. Make it listen on an
 ### 3. Connect
 
 Enter the LAPI URL, for example `http://192.168.1.10:8080` or `https://lapi.example.com`, together with the machine ID and password.
+
+### More than one LAPI
+
+Add further LAPIs under **Dashboard → profile name → Manage profiles**. Each profile has its own machine credentials and metrics URL. The app and the widgets show the active profile; background notifications check all profiles and name the profile in the notification.
 
 ## Connection notes
 

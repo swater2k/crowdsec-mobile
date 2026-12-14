@@ -41,9 +41,12 @@ class MainActivity : ComponentActivity() {
     private fun parse(intent: Intent?): DeepLink? {
         if (intent == null) return null
         val alertId = intent.getLongExtra(Notifier.EXTRA_ALERT_ID, -1)
+        val profileId = intent.getStringExtra(Notifier.EXTRA_PROFILE_ID)
         return when {
-            alertId >= 0 -> DeepLink.Alert(alertId)
-            intent.getBooleanExtra(Notifier.EXTRA_OPEN_DECISIONS, false) -> DeepLink.Decisions
+            alertId >= 0 -> DeepLink.Alert(alertId, profileId)
+            intent.getBooleanExtra(Notifier.EXTRA_OPEN_DECISIONS, false) -> DeepLink.Decisions(profileId)
+            // Other notifications (daily summary, connection) only switch the profile.
+            profileId != null -> DeepLink.Profile(profileId)
             else -> null
         }
     }

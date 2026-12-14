@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import androidx.annotation.StringRes
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.R
+import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.data.StatsWindow
 import java.net.URI
 import java.time.Duration
@@ -41,23 +42,34 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private fun str(@StringRes id: Int, vararg args: Any): String = applicationContext.getString(id, *args)
 
-    /** Runs one check and returns a short, human readable outcome. */
+    /** Checks every profile and returns a short, human readable outcome. */
     private suspend fun check(): String {
         val container = (applicationContext as CsApp).container
-        val store = container.notifications
-        val settings = store.settings()
+        val settings = container.notifications.settings()
         if (!settings.pollingNeeded) return str(R.string.outcome_off)
 
-        val lapi = container.lapi
-        if (!lapi.ensureRestored()) return str(R.string.outcome_signed_out)
-        val profile = lapi.currentProfile ?: return str(R.string.outcome_signed_out)
+        val profiles = container.profiles.ensureLoaded()
+        if (profiles.isEmpty()) return str(R.string.outcome_signed_out)
+        val labelled = profiles.size > 1
+
+        // map is inline, so the suspend call is allowed here (joinToString's lambda is not).
+        return profiles.map { profile ->
+            val outcome = checkProfile(profile, Notifier.Origin(profile.id, profile.name.takeIf { labelled }), settings)
+            if (labelled) "${profile.name}: $outcome" else outcome
+        }.joinToString("\n")
+    }
+
+    private suspend fun checkProfile(profile: LapiProfile, origin: Notifier.Origin, settings: NotificationSettings): String {
+        val container = (applicationContext as CsApp).container
+        val store = container.notifications
+        val lapi = container.profiles.backendFor(profile)
 
         // A LAN/VPN-only LAPI can't be reached from mobile data without VPN: not a failure.
         if (!NetworkCheck.mayReach(applicationContext, profile.url)) {
             return str(R.string.outcome_no_network)
         }
 
-        val state = store.state()
+        val state = store.state(profile.id)
         val now = Instant.now()
 
         try {
@@ -67,7 +79,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val alerts = lapi.recentAlerts(window, limit = 500)
 
             var lastSeen = state.lastSeenAlertId
-            var outcome: String
+            val outcome: String
             if (lastSeen < 0) {
                 // First run: remember where we are instead of reporting history.
                 lastSeen = alerts.maxOfOrNull { it.id } ?: 0
@@ -80,21 +92,21 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     .sortedBy { it.id }
 
                 val important = if (settings.importantScenarios) fresh.filter { settings.isImportant(it.scenario) } else emptyList()
-                important.forEach { Notifier.important(applicationContext, it) }
+                important.forEach { Notifier.important(applicationContext, it, origin) }
 
                 if (settings.newDecisions) {
                     val importantIds = important.map { it.id }.toSet()
                     val withDecisions = fresh.filter { alert ->
                         alert.id !in importantIds && alert.allDecisions.any { !it.isFromCommunityLists }
                     }
-                    Notifier.newDecisions(applicationContext, withDecisions)
+                    Notifier.newDecisions(applicationContext, withDecisions, origin)
                 }
                 lastSeen = maxOf(lastSeen, fresh.maxOfOrNull { it.id } ?: lastSeen)
                 outcome = str(R.string.outcome_ok, fresh.size, important.size)
             }
 
-            if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext)
-            store.saveState(PollState(lastSeen, now.toEpochMilli(), consecutiveFailures = 0, unreachableNotified = false))
+            if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext, origin)
+            store.saveState(profile.id, PollState(lastSeen, now.toEpochMilli(), consecutiveFailures = 0, unreachableNotified = false))
             return outcome
         } catch (e: CancellationException) {
             throw e
@@ -102,10 +114,10 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val failures = state.consecutiveFailures + 1
             var notified = state.unreachableNotified
             if (settings.unreachable && !notified && failures >= FAILURES_BEFORE_ALERT) {
-                Notifier.unreachable(applicationContext, failures, e.message)
+                Notifier.unreachable(applicationContext, failures, e.message, origin)
                 notified = true
             }
-            store.saveState(state.copy(consecutiveFailures = failures, unreachableNotified = notified))
+            store.saveState(profile.id, state.copy(consecutiveFailures = failures, unreachableNotified = notified))
             // Never retry early – the next period is the retry.
             val counter = if (settings.unreachable) "$failures/$FAILURES_BEFORE_ALERT" else "$failures"
             return str(R.string.outcome_failed, counter, e.message ?: e.javaClass.simpleName)
@@ -123,19 +135,22 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         val container = (applicationContext as CsApp).container
         if (!container.notifications.settings().dailySummary) return Result.success()
-        val lapi = container.lapi
-        if (!lapi.ensureRestored()) return Result.success()
-        val profile = lapi.currentProfile ?: return Result.success()
-        if (!NetworkCheck.mayReach(applicationContext, profile.url)) return Result.success()
-        return try {
-            Notifier.dailySummary(applicationContext, lapi.dashboard(StatsWindow.DAY))
-            Result.success()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Try again a little later, but give up for today after a few attempts.
-            if (runAttemptCount < 3) Result.retry() else Result.success()
+        val profiles = container.profiles.ensureLoaded()
+        val labelled = profiles.size > 1
+        var failed = false
+        for (profile in profiles) {
+            if (!NetworkCheck.mayReach(applicationContext, profile.url)) continue
+            try {
+                val stats = container.profiles.backendFor(profile).dashboard(StatsWindow.DAY)
+                Notifier.dailySummary(applicationContext, stats, Notifier.Origin(profile.id, profile.name.takeIf { labelled }))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed = true
+            }
         }
+        // Try again a little later, but give up for today after a few attempts.
+        return if (failed && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }
 

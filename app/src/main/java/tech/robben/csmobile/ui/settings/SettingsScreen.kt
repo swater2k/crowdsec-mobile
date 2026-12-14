@@ -55,7 +55,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tech.robben.csmobile.AppContainer
@@ -80,7 +83,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    val state = container.notifications.stateFlow
+    /** Poll state of the profile shown in the app. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val state = container.profiles.active
+        .flatMapLatest { p -> if (p == null) flowOf(null) else container.notifications.stateFlow(p.id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     var checking by mutableStateOf(false)

@@ -1,0 +1,1 @@
+Mehrere LAPI-Profile: Wechsel im Dashboard, Profilverwaltung, Benachrichtigungen für alle Profile.

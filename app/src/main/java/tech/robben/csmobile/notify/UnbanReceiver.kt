@@ -17,14 +17,16 @@ class UnbanReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
         val decisionIds = intent.getLongArrayExtra(EXTRA_DECISION_IDS) ?: return
+        val profileId = intent.getStringExtra(EXTRA_PROFILE) ?: return
         val value = intent.getStringExtra(EXTRA_VALUE) ?: "?"
         val app = context.applicationContext as CsApp
         val pending = goAsync()
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val lapi = app.container.lapi
-                check(lapi.ensureRestored()) { context.getString(R.string.not_signed_in) }
+                val profile = app.container.profiles.profile(profileId)
+                    ?: error(context.getString(R.string.not_signed_in))
+                val lapi = app.container.profiles.backendFor(profile)
                 decisionIds.forEach { lapi.deleteDecision(it) }
                 NotificationManagerCompat.from(context).cancel(notificationId)
                 Notifier.simple(
@@ -48,9 +50,17 @@ class UnbanReceiver : BroadcastReceiver() {
         private const val EXTRA_NOTIFICATION_ID = "notification_id"
         private const val EXTRA_DECISION_IDS = "decision_ids"
         private const val EXTRA_VALUE = "value"
+        private const val EXTRA_PROFILE = "profile_id"
 
-        fun pendingIntent(context: Context, notificationId: Int, decisionIds: LongArray, value: String): PendingIntent {
+        fun pendingIntent(
+            context: Context,
+            profileId: String,
+            notificationId: Int,
+            decisionIds: LongArray,
+            value: String,
+        ): PendingIntent {
             val intent = Intent(context, UnbanReceiver::class.java).apply {
+                putExtra(EXTRA_PROFILE, profileId)
                 putExtra(EXTRA_NOTIFICATION_ID, notificationId)
                 putExtra(EXTRA_DECISION_IDS, decisionIds)
                 putExtra(EXTRA_VALUE, value)

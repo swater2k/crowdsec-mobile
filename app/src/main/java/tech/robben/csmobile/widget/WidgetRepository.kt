@@ -57,6 +57,9 @@ data class WidgetSnapshot(
     /** Why the last refresh failed; the numbers are then from [updatedAtMillis]. */
     val error: String? = null,
     val signedIn: Boolean = true,
+    /** Profile the numbers belong to; the name is shown when there are several profiles. */
+    val profileId: String? = null,
+    val profileLabel: String? = null,
     /** Set when a refresh was requested; shown as "Refreshing …" for a short while. */
     val refreshRequestedMillis: Long = 0,
 ) {
@@ -97,13 +100,19 @@ object WidgetRepository {
     /** Fetches fresh numbers from the LAPI and redraws all widgets. */
     suspend fun refresh(context: Context) = refreshLock.withLock {
         val app = context.applicationContext as CsApp
-        val lapi = app.container.lapi
+        val manager = app.container.profiles
         val previous = load(context)
 
         val snapshot = try {
-            val profile = if (lapi.ensureRestored()) lapi.currentProfile else null
+            val profiles = manager.ensureLoaded()
+            val profile = manager.active.value
+            val lapi = profile?.let(manager::backendFor)
+            val label = profile?.name?.takeIf { profiles.size > 1 }
             when {
-                profile == null -> WidgetSnapshot(signedIn = false)
+                profile == null || lapi == null -> WidgetSnapshot(signedIn = false)
+                // Profile switched: don't show the previous profile's numbers with a new name.
+                previous?.profileId != null && previous.profileId != profile.id && !NetworkCheck.mayReach(context, profile.url) ->
+                    WidgetSnapshot(profileId = profile.id, profileLabel = label, error = context.getString(R.string.widget_no_network))
                 !NetworkCheck.mayReach(context, profile.url) ->
                     (previous ?: WidgetSnapshot()).copy(error = context.getString(R.string.widget_no_network), refreshRequestedMillis = 0)
                 else -> {
@@ -117,6 +126,8 @@ object WidgetRepository {
                         activeDecisions = stats.activeDecisions,
                         manualDecisions = stats.manualDecisions,
                         topScenario = stats.topScenarios.firstOrNull()?.label,
+                        profileId = profile.id,
+                        profileLabel = label,
                         latest = alerts.take(LATEST).map {
                             WidgetAlert(
                                 id = it.id,

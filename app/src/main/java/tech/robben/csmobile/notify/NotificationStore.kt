@@ -62,10 +62,11 @@ class NotificationStore(private val context: Context) {
         val unreachable = booleanPreferencesKey("unreachable")
         val interval = intPreferencesKey("interval_minutes")
 
-        val lastSeen = longPreferencesKey("last_seen_alert_id")
-        val lastSuccess = longPreferencesKey("last_success_millis")
-        val failures = intPreferencesKey("consecutive_failures")
-        val unreachableNotified = booleanPreferencesKey("unreachable_notified")
+        // Poll state is kept per LAPI profile.
+        fun lastSeen(profile: String) = longPreferencesKey("last_seen_alert_id:$profile")
+        fun lastSuccess(profile: String) = longPreferencesKey("last_success_millis:$profile")
+        fun failures(profile: String) = intPreferencesKey("consecutive_failures:$profile")
+        fun unreachableNotified(profile: String) = booleanPreferencesKey("unreachable_notified:$profile")
     }
 
     val settingsFlow: Flow<NotificationSettings> = context.notificationStore.data.map(::toSettings)
@@ -88,28 +89,35 @@ class NotificationStore(private val context: Context) {
         return result
     }
 
-    val stateFlow: Flow<PollState> = context.notificationStore.data.map { prefs ->
+    fun stateFlow(profileId: String): Flow<PollState> = context.notificationStore.data.map { prefs ->
         PollState(
-            lastSeenAlertId = prefs[Keys.lastSeen] ?: -1,
-            lastSuccessMillis = prefs[Keys.lastSuccess] ?: 0,
-            consecutiveFailures = prefs[Keys.failures] ?: 0,
-            unreachableNotified = prefs[Keys.unreachableNotified] ?: false,
+            lastSeenAlertId = prefs[Keys.lastSeen(profileId)] ?: -1,
+            lastSuccessMillis = prefs[Keys.lastSuccess(profileId)] ?: 0,
+            consecutiveFailures = prefs[Keys.failures(profileId)] ?: 0,
+            unreachableNotified = prefs[Keys.unreachableNotified(profileId)] ?: false,
         )
     }
 
-    suspend fun state(): PollState = stateFlow.first()
+    suspend fun state(profileId: String): PollState = stateFlow(profileId).first()
 
-    suspend fun saveState(state: PollState) {
+    suspend fun saveState(profileId: String, state: PollState) {
         context.notificationStore.edit { prefs ->
-            prefs[Keys.lastSeen] = state.lastSeenAlertId
-            prefs[Keys.lastSuccess] = state.lastSuccessMillis
-            prefs[Keys.failures] = state.consecutiveFailures
-            prefs[Keys.unreachableNotified] = state.unreachableNotified
+            prefs[Keys.lastSeen(profileId)] = state.lastSeenAlertId
+            prefs[Keys.lastSuccess(profileId)] = state.lastSuccessMillis
+            prefs[Keys.failures(profileId)] = state.consecutiveFailures
+            prefs[Keys.unreachableNotified(profileId)] = state.unreachableNotified
         }
     }
 
-    /** After sign-out or a server change, start over without flooding the user. */
-    suspend fun resetState() = saveState(PollState())
+    /** For a new or removed profile: start over without replaying old alerts. */
+    suspend fun resetState(profileId: String) {
+        context.notificationStore.edit { prefs ->
+            prefs.remove(Keys.lastSeen(profileId))
+            prefs.remove(Keys.lastSuccess(profileId))
+            prefs.remove(Keys.failures(profileId))
+            prefs.remove(Keys.unreachableNotified(profileId))
+        }
+    }
 
     private fun toSettings(prefs: Preferences) = NotificationSettings(
         newDecisions = prefs[Keys.newDecisions] ?: false,

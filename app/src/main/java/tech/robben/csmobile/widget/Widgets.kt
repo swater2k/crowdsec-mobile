@@ -88,7 +88,7 @@ class OverviewWidgetReceiver : GlanceAppWidgetReceiver() {
 @Composable
 private fun OverviewContent(s: WidgetSnapshot?) {
     WidgetFrame(clickToOpen = true) {
-        Header("CrowdSec")
+        Header(s?.profileLabel ?: "CrowdSec")
         Spacer(GlanceModifier.height(8.dp))
         when {
             s == null -> Hint(str(R.string.widget_loading))
@@ -157,7 +157,7 @@ class LatestAlertsWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun LatestAlertsContent(s: WidgetSnapshot?) {
     val context = LocalContext.current
     WidgetFrame(clickToOpen = false) {
-        Header(str(R.string.widget_latest_title))
+        Header(listOfNotNull(str(R.string.widget_latest_title), s?.profileLabel).joinToString(" · "))
         Spacer(GlanceModifier.height(6.dp))
         when {
             s == null -> Hint(str(R.string.widget_loading))
@@ -174,7 +174,7 @@ private fun LatestAlertsContent(s: WidgetSnapshot?) {
                             GlanceModifier
                                 .fillMaxWidth()
                                 .padding(vertical = 3.dp)
-                                .clickable(actionStartActivity(openAlertIntent(context, alert.id))),
+                                .clickable(actionStartActivity(openAlertIntent(context, alert.id, s.profileId))),
                         ) {
                             Text(
                                 "${countryFlag(alert.country)} ${alert.value}".trim(),
@@ -195,11 +195,12 @@ private fun LatestAlertsContent(s: WidgetSnapshot?) {
     }
 }
 
-private fun openAlertIntent(context: Context, alertId: Long): Intent =
+private fun openAlertIntent(context: Context, alertId: Long, profileId: String?): Intent =
     Intent(context, MainActivity::class.java)
         // Unique data so each row gets its own PendingIntent.
-        .setData(Uri.parse("lapimobile://alert/$alertId"))
+        .setData(Uri.parse("lapimobile://alert/${profileId.orEmpty()}/$alertId"))
         .putExtra(Notifier.EXTRA_ALERT_ID, alertId)
+        .putExtra(Notifier.EXTRA_PROFILE_ID, profileId)
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
 // --- Shared building blocks ------------------------------------------------------------------

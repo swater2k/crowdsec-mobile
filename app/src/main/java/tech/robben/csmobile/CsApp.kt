@@ -6,7 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import tech.robben.csmobile.data.LapiBackend
+import tech.robben.csmobile.data.ProfileManager
 import tech.robben.csmobile.data.MetricsClient
 import tech.robben.csmobile.data.SecureStore
 import tech.robben.csmobile.notify.NotificationScheduler
@@ -19,7 +19,7 @@ import tech.robben.csmobile.widget.WidgetScheduler
 class AppContainer(val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store = SecureStore(context)
-    val lapi = LapiBackend(store, context)
+    val profiles = ProfileManager(context, store)
     val metrics = MetricsClient(context)
     val notifications = NotificationStore(context)
 
@@ -28,12 +28,19 @@ class AppContainer(val context: Context) {
         appScope.launch { NotificationScheduler.apply(context, notifications.settings()) }
     }
 
-    /** Called after sign-out: no background checks without credentials. */
-    fun stopNotifications() {
-        NotificationScheduler.cancelAll(context)
+    /**
+     * After a profile was removed: forget its poll state; without any profile left, stop
+     * all background work and blank the widgets.
+     */
+    fun onProfileRemoved(profileId: String, remaining: Int) {
         appScope.launch {
-            notifications.resetState()
-            WidgetRepository.clear(context)
+            notifications.resetState(profileId)
+            if (remaining == 0) {
+                NotificationScheduler.cancelAll(context)
+                WidgetRepository.clear(context)
+            } else {
+                refreshWidgets()
+            }
         }
     }
 

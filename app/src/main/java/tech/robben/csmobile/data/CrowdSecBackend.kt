@@ -60,7 +60,6 @@ interface CrowdSecBackend {
 
     suspend fun dashboard(window: StatsWindow): DashboardStats
 
-    suspend fun signOut()
 }
 
 /** An active decision together with the alert that created it. */

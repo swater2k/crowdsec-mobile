@@ -13,6 +13,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import tech.robben.csmobile.data.LapiProfile
+import tech.robben.csmobile.ui.login.LoginScreen
+import tech.robben.csmobile.ui.profiles.ProfilesScreen
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.annotation.StringRes
@@ -46,6 +53,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class AlertDetailRoute(val id: Long)
 @Serializable data object SettingsRoute
 @Serializable data object ManageRoute
+@Serializable data object ProfilesRoute
+@Serializable data object AddProfileRoute
 @Serializable data object AllowlistsRoute
 @Serializable data object ComponentsRoute
 
@@ -68,12 +77,13 @@ private val topLevel = listOf(
 @Composable
 fun MainScaffold(
     container: AppContainer,
-    serverLabel: String,
-    onSignOut: () -> Unit,
+    profile: LapiProfile,
     deepLink: DeepLink?,
     onDeepLinkHandled: () -> Unit,
 ) {
-    val backend = container.lapi
+    val backend = remember(profile.id) { container.profiles.backendFor(profile) }
+    val profiles by container.profiles.profiles.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination
@@ -81,10 +91,11 @@ fun MainScaffold(
     LaunchedEffect(deepLink) {
         when (deepLink) {
             is DeepLink.Alert -> nav.navigate(AlertDetailRoute(deepLink.id)) { launchSingleTop = true }
-            DeepLink.Decisions -> nav.navigate(DecisionsRoute) {
+            is DeepLink.Decisions -> nav.navigate(DecisionsRoute) {
                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                 launchSingleTop = true
             }
+            is DeepLink.Profile -> Unit
             null -> return@LaunchedEffect
         }
         onDeepLinkHandled()
@@ -118,8 +129,10 @@ fun MainScaffold(
             composable<DashboardRoute> {
                 DashboardScreen(
                     backend = backend,
-                    serverLabel = serverLabel,
-                    onSignOut = onSignOut,
+                    profile = profile,
+                    profiles = profiles,
+                    onSwitchProfile = { id -> scope.launch { container.profiles.setActive(id) } },
+                    onManageProfiles = { nav.navigate(ProfilesRoute) { launchSingleTop = true } },
                     onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
                 )
             }
@@ -150,6 +163,22 @@ fun MainScaffold(
             }
             composable<SettingsRoute> {
                 SettingsScreen(container = container, onBack = { nav.popBackStack() })
+            }
+            composable<ProfilesRoute> {
+                ProfilesScreen(
+                    container = container,
+                    onAdd = { nav.navigate(AddProfileRoute) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable<AddProfileRoute> {
+                // A successful add makes the new profile active; the app then reloads for it.
+                LoginScreen(
+                    profiles = container.profiles,
+                    firstProfile = false,
+                    onConnected = {},
+                    onCancel = { nav.popBackStack() },
+                )
             }
         }
     }

@@ -25,6 +25,10 @@ object Notifier {
 
     const val EXTRA_ALERT_ID = "tech.robben.csmobile.ALERT_ID"
     const val EXTRA_OPEN_DECISIONS = "tech.robben.csmobile.OPEN_DECISIONS"
+    const val EXTRA_PROFILE_ID = "tech.robben.csmobile.PROFILE_ID"
+
+    /** Which LAPI profile a notification belongs to; [label] is shown only with several profiles. */
+    data class Origin(val profileId: String, val label: String?)
 
     private const val ID_CONNECTION = 2
     private const val ID_DAILY = 3
@@ -51,8 +55,8 @@ object Notifier {
 
     // --- Individual notifications ------------------------------------------------------------
 
-    fun important(context: Context, alert: LapiAlert) {
-        val notificationId = idFor(alert.id)
+    fun important(context: Context, alert: LapiAlert, origin: Origin) {
+        val notificationId = idFor(origin, alert.id)
         val source = alert.source
         val target = listOfNotNull(
             "${countryFlag(source?.cn)} ${source?.display ?: "?"}".trim(),
@@ -76,13 +80,15 @@ object Notifier {
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
-            .setContentIntent(openApp(context, notificationId) { putExtra(EXTRA_ALERT_ID, alert.id) })
+            .setSubText(origin.label)
+            .setContentIntent(openApp(context, notificationId, origin) { putExtra(EXTRA_ALERT_ID, alert.id) })
 
         if (active.isNotEmpty()) {
             builder.addAction(
                 0, context.getString(R.string.notif_unban),
                 UnbanReceiver.pendingIntent(
                     context = context,
+                    profileId = origin.profileId,
                     notificationId = notificationId,
                     decisionIds = active.map { it.id }.toLongArray(),
                     value = source?.display ?: "?",
@@ -92,7 +98,7 @@ object Notifier {
         post(context, notificationId, builder)
     }
 
-    fun newDecisions(context: Context, alerts: List<LapiAlert>) {
+    fun newDecisions(context: Context, alerts: List<LapiAlert>, origin: Origin) {
         if (alerts.isEmpty()) return
         val count = alerts.size
         val lines = alerts.take(6).map {
@@ -111,11 +117,13 @@ object Notifier {
             .setContentText(topScenarios)
             .setStyle(style)
             .setGroup(GROUP_DECISIONS)
-            .setContentIntent(openApp(context, notificationId) { putExtra(EXTRA_OPEN_DECISIONS, true) })
+            .setSubText(origin.label)
+            .setContentIntent(openApp(context, notificationId, origin) { putExtra(EXTRA_OPEN_DECISIONS, true) })
         post(context, notificationId, builder)
     }
 
-    fun dailySummary(context: Context, stats: DashboardStats) {
+    fun dailySummary(context: Context, stats: DashboardStats, origin: Origin) {
+        val notificationId = perProfileId(ID_DAILY, origin)
         val headline = context.getString(
             R.string.notif_daily_headline,
             if (stats.truncated) "${stats.alerts}+" else "${stats.alerts}",
@@ -136,11 +144,13 @@ object Notifier {
             .setContentText(headline)
             .setStyle(NotificationCompat.BigTextStyle().bigText(details.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(openApp(context, ID_DAILY) {})
-        post(context, ID_DAILY, builder)
+            .setSubText(origin.label)
+            .setContentIntent(openApp(context, notificationId, origin) {})
+        post(context, notificationId, builder)
     }
 
-    fun unreachable(context: Context, failures: Int, reason: String?) {
+    fun unreachable(context: Context, failures: Int, reason: String?, origin: Origin) {
+        val notificationId = perProfileId(ID_CONNECTION, origin)
         val builder = base(context, CHANNEL_CONNECTION)
             .setContentTitle(context.getString(R.string.notif_unreachable_title))
             .setContentText(context.getString(R.string.notif_unreachable_text, failures))
@@ -150,24 +160,27 @@ object Notifier {
                 )
             )
             .setOnlyAlertOnce(true)
-            .setContentIntent(openApp(context, ID_CONNECTION) {})
-        post(context, ID_CONNECTION, builder)
+            .setSubText(origin.label)
+            .setContentIntent(openApp(context, notificationId, origin) {})
+        post(context, notificationId, builder)
     }
 
-    fun reachableAgain(context: Context) {
+    fun reachableAgain(context: Context, origin: Origin) {
+        val notificationId = perProfileId(ID_CONNECTION, origin)
         val builder = base(context, CHANNEL_CONNECTION)
             .setContentTitle(context.getString(R.string.notif_reachable_title))
             .setContentText(context.getString(R.string.notif_reachable_text))
             .setTimeoutAfter(6 * 60 * 60 * 1000L)
-            .setContentIntent(openApp(context, ID_CONNECTION) {})
-        post(context, ID_CONNECTION, builder)
+            .setSubText(origin.label)
+            .setContentIntent(openApp(context, notificationId, origin) {})
+        post(context, notificationId, builder)
     }
 
     fun test(context: Context) {
         val builder = base(context, CHANNEL_IMPORTANT)
             .setContentTitle(context.getString(R.string.notif_test_title))
             .setContentText(context.getString(R.string.notif_test_text))
-            .setContentIntent(openApp(context, ID_TEST) {})
+            .setContentIntent(openApp(context, ID_TEST, null) {})
         post(context, ID_TEST, builder)
     }
 
@@ -187,9 +200,10 @@ object Notifier {
             // Lock screen shows only "LAPI Mobile – contents hidden".
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
-    private fun openApp(context: Context, requestCode: Int, extras: Intent.() -> Unit): PendingIntent {
+    private fun openApp(context: Context, requestCode: Int, origin: Origin?, extras: Intent.() -> Unit): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            origin?.let { putExtra(EXTRA_PROFILE_ID, it.profileId) }
             extras()
         }
         return PendingIntent.getActivity(
@@ -209,7 +223,12 @@ object Notifier {
     }
 
     /** Stable notification ID per alert, away from the fixed IDs above. */
-    fun idFor(alertId: Long): Int = (1000 + alertId % 1_000_000_000).toInt()
+    fun idFor(origin: Origin, alertId: Long): Int =
+        (1000 + Math.floorMod(origin.profileId.hashCode().toLong() * 7919 + alertId, 1_000_000_000L)).toInt()
+
+    /** Fixed notification per profile (daily summary, connection), away from alert IDs. */
+    private fun perProfileId(base: Int, origin: Origin): Int =
+        -(base * 100_000 + Math.floorMod(origin.profileId.hashCode(), 100_000))
 
     /** "3h59m58.123s" -> "4h" */
     private fun roundDuration(goDuration: String): String {
