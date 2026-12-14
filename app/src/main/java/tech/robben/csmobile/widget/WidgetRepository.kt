@@ -16,7 +16,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -52,7 +56,12 @@ data class WidgetSnapshot(
     /** Why the last refresh failed; the numbers are then from [updatedAtMillis]. */
     val error: String? = null,
     val signedIn: Boolean = true,
-)
+    /** Set when a refresh was requested; shown as "Refreshing …" for a short while. */
+    val refreshRequestedMillis: Long = 0,
+) {
+    fun isRefreshing(now: Long = System.currentTimeMillis()): Boolean =
+        refreshRequestedMillis > 0 && now - refreshRequestedMillis < 2 * 60 * 1000
+}
 
 object WidgetRepository {
 
@@ -62,9 +71,22 @@ object WidgetRepository {
     private val json = Json { ignoreUnknownKeys = true }
     private val refreshLock = Mutex()
 
-    suspend fun load(context: Context): WidgetSnapshot? {
-        val raw = context.widgetStore.data.first()[key] ?: return null
-        return runCatching { json.decodeFromString(WidgetSnapshot.serializer(), raw) }.getOrNull()
+    /** Widgets collect this, so every save redraws them – even in a running Glance session. */
+    fun flow(context: Context): Flow<WidgetSnapshot?> =
+        context.widgetStore.data.map { prefs -> prefs[key]?.let(::decode) }
+
+    suspend fun load(context: Context): WidgetSnapshot? = flow(context).first()
+
+    private fun decode(raw: String): WidgetSnapshot? =
+        runCatching { json.decodeFromString(WidgetSnapshot.serializer(), raw) }.getOrNull()
+
+    /**
+     * Called from the widget's refresh button. Glance gives a click only about 10 seconds,
+     * so the actual fetch runs in WorkManager; the widget shows "Refreshing …" meanwhile.
+     */
+    suspend fun requestRefresh(context: Context) {
+        load(context)?.let { save(context, it.copy(refreshRequestedMillis = System.currentTimeMillis())) }
+        WidgetScheduler.refreshNow(context)
     }
 
     private suspend fun save(context: Context, snapshot: WidgetSnapshot) {
@@ -82,7 +104,7 @@ object WidgetRepository {
             when {
                 profile == null -> WidgetSnapshot(signedIn = false)
                 !NetworkCheck.mayReach(context, profile.url) ->
-                    (previous ?: WidgetSnapshot()).copy(error = "No Wi-Fi or VPN")
+                    (previous ?: WidgetSnapshot()).copy(error = "No Wi-Fi or VPN", refreshRequestedMillis = 0)
                 else -> {
                     val alerts = lapi.recentAlerts(Duration.ofHours(24), STATS_LIMIT)
                     val active = lapi.activeDecisions()
@@ -107,9 +129,11 @@ object WidgetRepository {
                 }
             }
         } catch (e: CancellationException) {
+            // Don't leave the widget stuck on "Refreshing …".
+            withContext(NonCancellable) { previous?.let { save(context, it.copy(refreshRequestedMillis = 0)) } }
             throw e
         } catch (e: Exception) {
-            (previous ?: WidgetSnapshot()).copy(error = e.message ?: e.javaClass.simpleName)
+            (previous ?: WidgetSnapshot()).copy(error = e.message ?: e.javaClass.simpleName, refreshRequestedMillis = 0)
         }
 
         save(context, snapshot)
@@ -154,8 +178,9 @@ object WidgetScheduler {
     }
 
     fun refreshNow(context: Context) {
+        // KEEP: a second tap joins the running refresh instead of cancelling it.
         WorkManager.getInstance(context).enqueueUniqueWork(
-            NOW, ExistingWorkPolicy.REPLACE,
+            NOW, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setConstraints(network).build(),
         )
     }

@@ -1,0 +1,1 @@
+Der Aktualisieren-Knopf der Widgets funktioniert zuverlässig und zeigt den Fortschritt.

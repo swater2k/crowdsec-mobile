@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -59,8 +62,13 @@ import java.time.format.FormatStyle
 
 class OverviewWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetRepository.load(context)
-        provideContent { GlanceTheme { OverviewContent(snapshot) } }
+        val initial = WidgetRepository.load(context)
+        provideContent {
+            // remember: a new Flow instance per recomposition would restart the collection.
+            val flow = remember { WidgetRepository.flow(context) }
+            val snapshot by flow.collectAsState(initial)
+            GlanceTheme { OverviewContent(snapshot) }
+        }
     }
 }
 
@@ -122,8 +130,13 @@ private fun Metric(value: String, label: String, modifier: GlanceModifier) {
 
 class LatestAlertsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetRepository.load(context)
-        provideContent { GlanceTheme { LatestAlertsContent(snapshot) } }
+        val initial = WidgetRepository.load(context)
+        provideContent {
+            // remember: a new Flow instance per recomposition would restart the collection.
+            val flow = remember { WidgetRepository.flow(context) }
+            val snapshot by flow.collectAsState(initial)
+            GlanceTheme { LatestAlertsContent(snapshot) }
+        }
     }
 }
 
@@ -237,7 +250,11 @@ private fun Footer(s: WidgetSnapshot) {
             maxLines = 1,
         )
     }
-    SmallText("Updated ${clockTime(Instant.ofEpochMilli(s.updatedAtMillis).toString()) ?: "–"}")
+    if (s.isRefreshing()) {
+        SmallText("Refreshing …")
+    } else {
+        SmallText("Updated ${clockTime(Instant.ofEpochMilli(s.updatedAtMillis).toString(), withSeconds = true) ?: "–"}")
+    }
 }
 
 @Composable
@@ -251,10 +268,11 @@ private fun SmallText(text: String) {
 }
 
 /** "14:05" for today, otherwise the short local date. */
-private fun clockTime(iso: String?): String? {
+private fun clockTime(iso: String?, withSeconds: Boolean = false): String? {
     val instant = parseLapiTime(iso) ?: return null
     val local = instant.atZone(ZoneId.systemDefault())
-    return if (local.toLocalDate() == LocalDate.now()) local.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val pattern = if (withSeconds) "HH:mm:ss" else "HH:mm"
+    return if (local.toLocalDate() == LocalDate.now()) local.format(DateTimeFormatter.ofPattern(pattern))
     else local.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT))
 }
 
@@ -262,7 +280,7 @@ private fun clockTime(iso: String?): String? {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetRepository.refresh(context)
+        WidgetRepository.requestRefresh(context)
     }
 }
 
