@@ -1,0 +1,1 @@
+Two home screen widgets: overview and latest alerts.

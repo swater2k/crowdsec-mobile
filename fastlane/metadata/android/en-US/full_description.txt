@@ -6,6 +6,7 @@ LAPI Mobile is an unofficial Android app for self-hosted CrowdSec installations.
 <li>Browse alerts with search and details</li>
 <li>List, add and remove decisions (ban or captcha for an IP or range)</li>
 <li>Allowlist check before banning</li>
+<li>Home screen widgets: overview and latest alerts</li>
 <li>Notifications: important scenarios with an Unban button, new decisions, daily summary, LAPI not reachable</li>
 </ul>
 

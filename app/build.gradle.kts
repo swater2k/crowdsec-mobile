@@ -21,8 +21,8 @@ android {
         applicationId = "tech.robben.csmobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.2.4"
+        versionCode = 8
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.glance.appwidget)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)

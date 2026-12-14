@@ -12,6 +12,7 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Remove decisions
 - Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
 - Notifications (see below)
+- Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
 - Material You with dynamic colors and a dark theme
 
 Community blocklist (CAPI) and third-party list entries are left out. There are far too many of them to browse on a phone.
@@ -75,6 +76,15 @@ The LAPI cannot push to phones, so the app checks in the background every 15, 30
 Bans placed from the app itself are not reported back. If the LAPI uses a private address, the app skips checks on mobile data without VPN instead of reporting the LAPI as down.
 
 Android may delay background work to save battery. If notifications arrive late, exclude the app from battery optimization.
+
+## Widgets
+
+| Widget | Default size | Shows |
+|---|---|---|
+| CrowdSec overview | 2×2 | Active decisions, alerts of the last 24 h, top scenario |
+| CrowdSec latest alerts | 4×2 | The newest alerts; tap one to open it in the app |
+
+Widgets refresh every 30 minutes and when you tap the refresh icon. Without Wi-Fi or VPN they keep the last numbers and show a hint.
 
 ## Security
 

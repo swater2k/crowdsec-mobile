@@ -68,6 +68,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
             _state.value = try {
                 lapi.verify()
                 container.rescheduleNotifications()
+                container.refreshWidgets()
                 ready()
             } catch (e: BackendException) {
                 // Rejected credentials need a new login; anything else is a connectivity problem.
@@ -83,6 +84,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.notifications.resetState()
             container.rescheduleNotifications()
+            container.refreshWidgets()
         }
         _state.value = ready()
     }

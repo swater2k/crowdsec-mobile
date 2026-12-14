@@ -13,6 +13,10 @@
 }
 -keep class * extends androidx.work.InputMerger { <init>(); }
 
+# --- Glance widgets ------------------------------------------------------------------------------
+# Widget actions are instantiated by class name.
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
+
 # --- kotlinx.serialization ---------------------------------------------------------------------
 # Generated serializers are looked up via the Companion / $$serializer classes
 # (API models and the type-safe navigation routes).

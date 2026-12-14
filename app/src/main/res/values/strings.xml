@@ -2,4 +2,9 @@
 <resources>
     <!-- Launcher label stays short; the full name is "LAPI Mobile for CrowdSec". -->
     <string name="app_name">LAPI Mobile</string>
+
+    <string name="widget_overview_label">CrowdSec overview</string>
+    <string name="widget_overview_description">Active decisions and alerts of the last 24 hours</string>
+    <string name="widget_latest_label">CrowdSec latest alerts</string>
+    <string name="widget_latest_description">The newest alerts of your own agents</string>
 </resources>
