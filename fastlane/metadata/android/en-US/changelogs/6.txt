@@ -1,0 +1,1 @@
+Build toolchain updated (Android Gradle Plugin 9.5, Gradle 9.6, Kotlin 2.4).
