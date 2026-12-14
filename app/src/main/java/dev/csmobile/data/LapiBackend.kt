@@ -1,5 +1,6 @@
 package dev.csmobile.data
 
+import dev.csmobile.BuildConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -275,6 +276,9 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
             client.request(base + path) {
                 this.method = method
                 accept(ContentType.Application.Json)
+                // The LAPI rejects a login whose User-Agent is not exactly "<name>/<version>"
+                // and stores the version part, so it shows up in `cscli machines list`.
+                header(HttpHeaders.UserAgent, USER_AGENT)
                 query.forEach { (key, value) -> parameter(key, value) }
                 if (bearer != null) header(HttpHeaders.Authorization, "Bearer $bearer")
                 if (body != null) {
@@ -321,13 +325,19 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
         is UnknownHostException -> "Host not found. Is your VPN connected?"
         is ConnectException -> "Connection refused. Does the LAPI listen on a reachable " +
             "address (listen_uri: 0.0.0.0:8080 instead of 127.0.0.1)?"
-        is SocketTimeoutException -> "Timed out. Is the LAPI reachable from this network?"
+        is SocketTimeoutException -> TIMEOUT_MESSAGE
         is SSLException -> "TLS error: ${e.message}. For an internal CA, install its root " +
             "certificate on the phone."
-        else -> e.message ?: e.javaClass.simpleName
+        else ->
+            // Ktor wraps connect/request timeouts in its own exception types.
+            if (e.javaClass.simpleName.contains("Timeout")) TIMEOUT_MESSAGE
+            else e.message ?: e.javaClass.simpleName
     }
 
     private companion object {
+        const val USER_AGENT = "cs-mobile/" + BuildConfig.VERSION_NAME
+        const val TIMEOUT_MESSAGE = "No answer from the LAPI. Is it reachable from this network, " +
+            "and does a firewall allow this device on port 8080?"
         const val ACTIVE_DECISIONS_LIMIT = 1000
         const val STATS_LIMIT = 2000
         val NOT_SUPPORTED = setOf(404, 405)
