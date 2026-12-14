@@ -11,6 +11,9 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Add a ban or captcha for an IP or range, the same way `cscli decisions add` does
 - Remove decisions
 - Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
+- Unban by filter: all decisions for an IP/range or an exact scenario at once
+- Manage tab: view allowlists (read-only), activity of machines and bouncers (from the LAPI metrics)
+- Delete alerts (single or all for an IP) – only from IPs listed in the LAPI's `trusted_ips`
 - Notifications (see below)
 - Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
 - English and German; on Android 13+ the language can be set per app
@@ -62,6 +65,14 @@ Enter the LAPI URL, for example `http://192.168.1.10:8080` or `https://lapi.exam
 - **TLS:** User-installed CA certificates are trusted, so a reverse proxy with an internal CA (for example Caddy's `tls internal` or step-ca) works once its root certificate is installed on the phone.
 - **Plain HTTP:** `http://` is allowed for LAN and VPN use, and the app shows a warning.
 - **Auth proxies:** Don't put the LAPI behind a forward-auth proxy (Authelia, Authentik …). The machine authenticates itself.
+
+## Manage tab
+
+| View | Needs |
+|---|---|
+| Allowlists | Nothing extra; read-only (manage them with `cscli allowlists`) |
+| Machines & bouncers | The LAPI's Prometheus endpoint (`prometheus.listen_addr`, usually port 6060) reachable from the phone. The LAPI API has no list of machines or bouncers. "Active" means the component sent requests between two measurements. |
+| Deleting alerts | The phone's address as seen by the LAPI in `api.server.trusted_ips`. Deleting an alert also removes its decisions. |
 
 ## Notifications
 

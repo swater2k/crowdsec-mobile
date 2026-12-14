@@ -32,6 +32,7 @@ class SecureStore(private val context: Context) {
     private val urlKey = stringPreferencesKey("lapi_url")
     private val machineKey = stringPreferencesKey("machine_id")
     private val passwordKey = stringPreferencesKey("machine_password_enc")
+    private val metricsUrlKey = stringPreferencesKey("metrics_url")
 
     suspend fun load(): LapiProfile? {
         val prefs = context.dataStore.data.first()
@@ -52,6 +53,15 @@ class SecureStore(private val context: Context) {
             prefs[urlKey] = profile.url
             prefs[machineKey] = profile.machineId
             prefs[passwordKey] = encrypt(profile.password)
+        }
+    }
+
+    /** Prometheus endpoint of the LAPI; optional, only for the machines & bouncers view. */
+    suspend fun metricsUrl(): String? = context.dataStore.data.first()[metricsUrlKey]
+
+    suspend fun saveMetricsUrl(url: String?) {
+        context.dataStore.edit { prefs ->
+            if (url.isNullOrBlank()) prefs.remove(metricsUrlKey) else prefs[metricsUrlKey] = url.trim()
         }
     }
 

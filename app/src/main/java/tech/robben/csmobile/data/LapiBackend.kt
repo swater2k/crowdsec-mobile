@@ -217,6 +217,42 @@ class LapiBackend(
         authed(HttpMethod.Delete, "/v1/decisions/$id")
     }
 
+    override suspend fun deleteDecisions(ipOrRange: String?, scenario: String?): Int {
+        val query = buildList {
+            ipOrRange?.trim()?.takeIf { it.isNotEmpty() }?.let { add((if ('/' in it) "range" else "ip") to it) }
+            scenario?.trim()?.takeIf { it.isNotEmpty() }?.let { add("scenario" to it) }
+        }
+        // An empty filter would expire every decision on the LAPI.
+        require(query.isNotEmpty()) { "A filter is required" }
+        val text = authed(HttpMethod.Delete, "/v1/decisions", query = query)
+        return json.decodeFromString(LapiDeleteResponse.serializer(), text).count
+    }
+
+    override suspend fun allowlists(): List<LapiAllowlist> =
+        decodeList(authed(HttpMethod.Get, "/v1/allowlists", query = listOf("with_content" to "true")))
+
+    override suspend fun deleteAlert(id: Long) {
+        trustedOnly { authed(HttpMethod.Delete, "/v1/alerts/$id") }
+    }
+
+    override suspend fun deleteAlerts(ipOrRange: String): Int {
+        val target = ipOrRange.trim()
+        require(target.isNotEmpty()) { "A filter is required" }
+        val text = trustedOnly {
+            authed(HttpMethod.Delete, "/v1/alerts", query = listOf((if ('/' in target) "range" else "ip") to target))
+        }
+        return json.decodeFromString(LapiDeleteResponse.serializer(), text).count
+    }
+
+    /** Turns the LAPI's "access forbidden from this IP (x)" into a helpful message. */
+    private suspend fun trustedOnly(block: suspend () -> String): String = try {
+        block()
+    } catch (e: BackendException) {
+        if (e.status != 403) throw e
+        val ip = Regex("[(]([^)]+)[)]").find(e.message.orEmpty())?.groupValues?.get(1)
+        throw UntrustedIpException(str(R.string.err_untrusted, ip ?: "?"), ip)
+    }
+
     // --- Dashboard ----------------------------------------------------------------------------
 
     override suspend fun dashboard(window: StatsWindow): DashboardStats {

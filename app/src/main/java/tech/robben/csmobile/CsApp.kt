@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import tech.robben.csmobile.data.LapiBackend
+import tech.robben.csmobile.data.MetricsClient
 import tech.robben.csmobile.data.SecureStore
 import tech.robben.csmobile.notify.NotificationScheduler
 import tech.robben.csmobile.notify.NotificationStore
@@ -19,6 +20,7 @@ class AppContainer(val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store = SecureStore(context)
     val lapi = LapiBackend(store, context)
+    val metrics = MetricsClient(context)
     val notifications = NotificationStore(context)
 
     /** Brings the background work in line with the stored settings. */

@@ -11,6 +11,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -29,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import tech.robben.csmobile.R
@@ -36,6 +42,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import tech.robben.csmobile.data.CrowdSecBackend
+import tech.robben.csmobile.data.UntrustedIpException
 import tech.robben.csmobile.data.LapiAlert
 import tech.robben.csmobile.data.LapiDecision
 import tech.robben.csmobile.ui.absoluteTime
@@ -47,7 +54,9 @@ import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.Pill
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.relativeTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import android.widget.Toast
 
 class AlertDetailViewModel(
     private val backend: CrowdSecBackend,
@@ -77,6 +86,10 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var banTarget by remember { mutableStateOf<String?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmDeleteAll by remember { mutableStateOf<Boolean?>(null) }
+    var deleteError by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val context = LocalContext.current
 
     val alert = when (val s = vm.state) {
         is Load.Ok -> s.value
@@ -92,6 +105,25 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (alert != null) {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.alert_delete)) },
+                                onClick = { menuOpen = false; confirmDeleteAll = false },
+                            )
+                            if (banValue != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.alert_delete_all, banValue)) },
+                                    onClick = { menuOpen = false; confirmDeleteAll = true },
+                                )
+                            }
+                        }
                     }
                 },
             )
@@ -112,6 +144,52 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
             is Load.Failed -> ErrorState(s.message) { vm.load() }
             is Load.Ok -> AlertDetailContent(s.value, Modifier.padding(padding))
         }
+    }
+
+    confirmDeleteAll?.let { all ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = null },
+            text = {
+                Text(
+                    if (all) stringResource(R.string.alert_delete_all_confirm, banValue.orEmpty())
+                    else stringResource(R.string.alert_delete_confirm, id.toString())
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteAll = null
+                    scope.launch {
+                        try {
+                            val message = if (all) {
+                                val n = backend.deleteAlerts(banValue.orEmpty())
+                                context.resources.getQuantityString(R.plurals.alerts_deleted, n, n)
+                            } else {
+                                backend.deleteAlert(id)
+                                context.getString(R.string.alert_deleted)
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            onBack()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            deleteError = (e is UntrustedIpException) to (e.message ?: e.javaClass.simpleName)
+                        }
+                    }
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAll = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    deleteError?.let { (untrusted, message) ->
+        AlertDialog(
+            onDismissRequest = { deleteError = null },
+            title = if (untrusted) {
+                { Text(stringResource(R.string.untrusted_title)) }
+            } else null,
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { deleteError = null }) { Text(stringResource(R.string.ok)) } },
+        )
     }
 
     banTarget?.let { target ->

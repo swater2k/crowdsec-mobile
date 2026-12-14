@@ -1,0 +1,1 @@
+Neuer Tab Verwaltung: Allowlists, Maschinen und Bouncer. Alerts löschen. Sperren gesammelt nach IP, Bereich oder Szenario aufheben.

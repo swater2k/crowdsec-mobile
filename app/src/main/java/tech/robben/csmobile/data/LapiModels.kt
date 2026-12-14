@@ -50,6 +50,33 @@ data class BulkCheckAllowlistResponse(
 )
 
 @Serializable
+data class LapiAllowlistItem(
+    val value: String? = null,
+    val description: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    val expiration: String? = null,
+)
+
+@Serializable
+data class LapiAllowlist(
+    val name: String,
+    @SerialName("allowlist_id") val allowlistId: String? = null,
+    val description: String? = null,
+    val items: List<LapiAllowlistItem>? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("console_managed") val consoleManaged: Boolean = false,
+)
+
+/** Answer of DELETE /v1/alerts and DELETE /v1/decisions. */
+@Serializable
+data class LapiDeleteResponse(
+    val nbDeleted: String? = null,
+) {
+    val count: Int get() = nbDeleted?.toIntOrNull() ?: 0
+}
+
+@Serializable
 data class LapiSource(
     val scope: String? = null,
     val value: String? = null,

@@ -183,8 +183,66 @@
     <string name="err_refused">Connection refused. Does the LAPI listen on a reachable address (listen_uri: 0.0.0.0:8080 instead of 127.0.0.1)?</string>
     <string name="err_tls">TLS error: %s. For an internal CA, install its root certificate on the phone.</string>
     <string name="err_timeout">No answer from the LAPI. Is it reachable from this network, and does a firewall allow this device on port 8080?</string>
+    <string name="nav_manage">Manage</string>
+    <string name="manage_title">Manage</string>
+    <string name="manage_allowlists">Allowlists</string>
+    <string name="manage_allowlists_desc">Read-only view of the central allowlists</string>
+    <string name="manage_components">Machines &amp; bouncers</string>
+    <string name="manage_components_desc">Activity of agents and bouncers from the LAPI metrics</string>
+    <string name="allowlists_readonly">Read-only. Allowlists are managed on the LAPI host with cscli allowlists.</string>
+    <string name="allowlists_empty">No allowlists</string>
+    <string name="allowlists_unsupported">This LAPI version has no central allowlists.</string>
+    <string name="allowlist_console">Managed by the CrowdSec console</string>
+    <string name="allowlist_no_expiry">no expiry</string>
+    <string name="components_setup_title">Metrics endpoint</string>
+    <string name="components_setup_text">The LAPI API has no list of machines and bouncers. The app reads the Prometheus metrics of the LAPI instead (prometheus.listen_addr, usually port 6060). Allow this device in the firewall for that port.</string>
+    <string name="components_url">Metrics URL</string>
+    <string name="components_save">Save</string>
+    <string name="components_edit">Change metrics URL</string>
+    <string name="components_machines">Machines (agents)</string>
+    <string name="components_bouncers">Bouncers</string>
+    <string name="components_measuring">Measuring activity …</string>
+    <string name="components_active">active · +%1$d requests in %2$d s</string>
+    <string name="components_idle">no requests in %d s</string>
+    <string name="components_requests">%d requests since LAPI start</string>
+    <string name="components_machine_detail">heartbeats %1$d · alert pushes %2$d</string>
+    <string name="components_bouncer_detail">decision queries: %1$d with result, %2$d empty</string>
+    <string name="components_note">Only machines and bouncers that contacted the LAPI since its last start are listed.</string>
+    <string name="more">More</string>
+    <string name="delete">Delete</string>
+    <string name="ok">OK</string>
+    <string name="alert_delete">Delete alert</string>
+    <string name="alert_delete_all">Delete all alerts for %s</string>
+    <string name="alert_delete_confirm">Delete alert #%s? Its decisions are removed as well.</string>
+    <string name="alert_delete_all_confirm">Delete all alerts for %s? Their decisions are removed as well.</string>
+    <string name="alert_deleted">Alert deleted</string>
+    <string name="untrusted_title">Not allowed from this device</string>
+    <string name="err_untrusted">The LAPI only deletes alerts for trusted IPs. It saw this device as %1$s. Add that address to api.server.trusted_ips in config.yaml and restart CrowdSec.</string>
+    <string name="decisions_bulk">Unban by filter</string>
+    <string name="bulk_title">Unban by filter</string>
+    <string name="bulk_by_ip">IP or range</string>
+    <string name="bulk_by_scenario">Scenario</string>
+    <string name="bulk_ip_hint">All active decisions for this IP, including ranges that contain it – community blocklist included.</string>
+    <string name="bulk_scenario_hint">All active decisions with exactly this scenario.</string>
+    <string name="bulk_listed">Matching entries in this list: %d</string>
+    <string name="bulk_confirm">Unban</string>
+    <string name="err_metrics_refused">Connection refused. Does the LAPI expose its metrics at this address (prometheus.listen_addr), and does the firewall allow this device?</string>
+    <string name="err_metrics_timeout">No answer from the metrics endpoint. Does the firewall allow this device on port 6060?</string>
+    <string name="err_metrics_http">The metrics endpoint answered with HTTP %d.</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d new decision</item>
         <item quantity="other">%d new decisions</item>
+    </plurals>
+    <plurals name="allowlist_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+    <plurals name="alerts_deleted">
+        <item quantity="one">%d alert deleted</item>
+        <item quantity="other">%d alerts deleted</item>
+    </plurals>
+    <plurals name="bulk_done">
+        <item quantity="one">%d decision removed</item>
+        <item quantity="other">%d decisions removed</item>
     </plurals>
 </resources>

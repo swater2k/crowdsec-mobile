@@ -39,6 +39,25 @@ interface CrowdSecBackend {
 
     suspend fun deleteDecision(id: Long)
 
+    /**
+     * Expires all active decisions for an IP/range (including decisions on ranges that
+     * contain it) or for an exact scenario name. Community blocklist entries included.
+     * @return number of decisions removed
+     */
+    suspend fun deleteDecisions(ipOrRange: String? = null, scenario: String? = null): Int
+
+    /** All allowlists with their entries (read-only for machines). */
+    suspend fun allowlists(): List<LapiAllowlist>
+
+    /**
+     * Deletes one alert and its decisions. The LAPI allows this only from trusted IPs.
+     * @throws UntrustedIpException when this device is not in `trusted_ips`
+     */
+    suspend fun deleteAlert(id: Long)
+
+    /** Deletes all alerts (and their decisions) for an IP or range; same restriction. */
+    suspend fun deleteAlerts(ipOrRange: String): Int
+
     suspend fun dashboard(window: StatsWindow): DashboardStats
 
     suspend fun signOut()
@@ -76,7 +95,10 @@ data class DashboardStats(
 class AllowlistedException(val value: String, val reason: String) :
     Exception("$value is allowlisted ($reason)")
 
-class BackendException(message: String, val status: Int? = null) : Exception(message)
+open class BackendException(message: String, val status: Int? = null) : Exception(message)
+
+/** The LAPI refused an admin action because the caller's IP is not trusted. */
+class UntrustedIpException(message: String, val ip: String?) : BackendException(message, 403)
 
 /** Pure aggregation so it can be unit-tested and reused by other backends. */
 object StatsCalculator {

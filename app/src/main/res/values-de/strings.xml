@@ -181,8 +181,66 @@
     <string name="err_refused">Verbindung abgelehnt. Lauscht die LAPI auf einer erreichbaren Adresse (listen_uri: 0.0.0.0:8080 statt 127.0.0.1)?</string>
     <string name="err_tls">TLS-Fehler: %s. Bei einer eigenen CA deren Stammzertifikat auf dem Handy installieren.</string>
     <string name="err_timeout">Keine Antwort von der LAPI. Ist sie aus diesem Netz erreichbar, und lässt eine Firewall dieses Gerät auf Port 8080 zu?</string>
+    <string name="nav_manage">Verwaltung</string>
+    <string name="manage_title">Verwaltung</string>
+    <string name="manage_allowlists">Allowlists</string>
+    <string name="manage_allowlists_desc">Zentrale Allowlists ansehen (nur lesend)</string>
+    <string name="manage_components">Maschinen &amp; Bouncer</string>
+    <string name="manage_components_desc">Aktivität von Agents und Bouncern aus den LAPI-Metriken</string>
+    <string name="allowlists_readonly">Nur lesend. Allowlists werden auf dem LAPI-Host mit cscli allowlists gepflegt.</string>
+    <string name="allowlists_empty">Keine Allowlists</string>
+    <string name="allowlists_unsupported">Diese LAPI-Version kennt keine zentralen Allowlists.</string>
+    <string name="allowlist_console">Über die CrowdSec-Konsole verwaltet</string>
+    <string name="allowlist_no_expiry">unbefristet</string>
+    <string name="components_setup_title">Metrik-Endpunkt</string>
+    <string name="components_setup_text">Die LAPI-API kennt keine Liste der Maschinen und Bouncer. Die App liest stattdessen die Prometheus-Metriken der LAPI (prometheus.listen_addr, meist Port 6060). Gib dieses Gerät dafür in der Firewall frei.</string>
+    <string name="components_url">Metrik-URL</string>
+    <string name="components_save">Speichern</string>
+    <string name="components_edit">Metrik-URL ändern</string>
+    <string name="components_machines">Maschinen (Agents)</string>
+    <string name="components_bouncers">Bouncer</string>
+    <string name="components_measuring">Messe Aktivität …</string>
+    <string name="components_active">aktiv · +%1$d Anfragen in %2$d s</string>
+    <string name="components_idle">keine Anfragen in %d s</string>
+    <string name="components_requests">%d Anfragen seit LAPI-Start</string>
+    <string name="components_machine_detail">Heartbeats %1$d · Alert-Übertragungen %2$d</string>
+    <string name="components_bouncer_detail">Abfragen: %1$d mit Treffer, %2$d leer</string>
+    <string name="components_note">Aufgeführt sind nur Maschinen und Bouncer, die sich seit dem letzten LAPI-Start gemeldet haben.</string>
+    <string name="more">Mehr</string>
+    <string name="delete">Löschen</string>
+    <string name="ok">OK</string>
+    <string name="alert_delete">Alert löschen</string>
+    <string name="alert_delete_all">Alle Alerts zu %s löschen</string>
+    <string name="alert_delete_confirm">Alert #%s löschen? Seine Sperren werden ebenfalls entfernt.</string>
+    <string name="alert_delete_all_confirm">Alle Alerts zu %s löschen? Ihre Sperren werden ebenfalls entfernt.</string>
+    <string name="alert_deleted">Alert gelöscht</string>
+    <string name="untrusted_title">Von diesem Gerät nicht erlaubt</string>
+    <string name="err_untrusted">Die LAPI löscht Alerts nur für vertrauenswürdige IPs. Sie hat dieses Gerät als %1$s gesehen. Trage diese Adresse unter api.server.trusted_ips in der config.yaml ein und starte CrowdSec neu.</string>
+    <string name="decisions_bulk">Gesammelt aufheben</string>
+    <string name="bulk_title">Sperren gesammelt aufheben</string>
+    <string name="bulk_by_ip">IP oder Bereich</string>
+    <string name="bulk_by_scenario">Szenario</string>
+    <string name="bulk_ip_hint">Alle aktiven Sperren für diese IP, auch Bereiche, die sie enthalten – inklusive Community-Blocklist.</string>
+    <string name="bulk_scenario_hint">Alle aktiven Sperren mit genau diesem Szenario.</string>
+    <string name="bulk_listed">Passende Einträge in dieser Liste: %d</string>
+    <string name="bulk_confirm">Aufheben</string>
+    <string name="err_metrics_refused">Verbindung abgelehnt. Stellt die LAPI ihre Metriken unter dieser Adresse bereit (prometheus.listen_addr), und lässt die Firewall dieses Gerät zu?</string>
+    <string name="err_metrics_timeout">Keine Antwort vom Metrik-Endpunkt. Lässt die Firewall dieses Gerät auf Port 6060 zu?</string>
+    <string name="err_metrics_http">Der Metrik-Endpunkt antwortete mit HTTP %d.</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d neue Sperre</item>
         <item quantity="other">%d neue Sperren</item>
+    </plurals>
+    <plurals name="allowlist_entries">
+        <item quantity="one">%d Eintrag</item>
+        <item quantity="other">%d Einträge</item>
+    </plurals>
+    <plurals name="alerts_deleted">
+        <item quantity="one">%d Alert gelöscht</item>
+        <item quantity="other">%d Alerts gelöscht</item>
+    </plurals>
+    <plurals name="bulk_done">
+        <item quantity="one">%d Sperre aufgehoben</item>
+        <item quantity="other">%d Sperren aufgehoben</item>
     </plurals>
 </resources>

@@ -1,6 +1,13 @@
 package tech.robben.csmobile.ui.decisions
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import tech.robben.csmobile.ui.common.looksLikeIpOrRange
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -125,17 +135,32 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showBan by remember { mutableStateOf(false) }
+    var showBulk by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ActiveDecision?>(null) }
     val context = LocalContext.current
 
     Scaffold(
         topBar = {
-            TopAppBar(title = {
-                Text(
-                    if (vm.all.isNotEmpty()) stringResource(R.string.decisions_title_count, vm.all.size)
-                    else stringResource(R.string.decisions_title),
-                )
-            })
+            TopAppBar(
+                title = {
+                    Text(
+                        if (vm.all.isNotEmpty()) stringResource(R.string.decisions_title_count, vm.all.size)
+                        else stringResource(R.string.decisions_title),
+                    )
+                },
+                actions = {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.decisions_bulk)) },
+                            onClick = { menuOpen = false; showBulk = true },
+                        )
+                    }
+                },
+            )
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showBan = true }) {
@@ -181,6 +206,19 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
                 }
             }
         }
+    }
+
+    if (showBulk) {
+        BulkUnbanDialog(
+            backend = backend,
+            decisions = vm.all,
+            onDismiss = { showBulk = false },
+            onDone = { message ->
+                showBulk = false
+                vm.reload()
+                scope.launch { snackbar.showSnackbar(message) }
+            },
+        )
     }
 
     if (showBan) {
@@ -272,4 +310,87 @@ private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.decisions_remove_cd))
         }
     }
+}
+
+/** Expires all decisions for an IP/range or an exact scenario in one LAPI call. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BulkUnbanDialog(
+    backend: CrowdSecBackend,
+    decisions: List<ActiveDecision>,
+    onDismiss: () -> Unit,
+    onDone: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var byScenario by remember { mutableStateOf(false) }
+    var ip by remember { mutableStateOf("") }
+    var scenario by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scenarios = remember(decisions) { decisions.mapNotNull { it.decision.scenario }.distinct().sorted() }
+
+    val target = ip.trim()
+    val valid = if (byScenario) scenario != null else looksLikeIpOrRange(target)
+    val listed = if (byScenario) decisions.count { it.decision.scenario == scenario }
+    else decisions.count { it.decision.value == target }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(stringResource(R.string.bulk_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !byScenario, onClick = { byScenario = false }, label = { Text(stringResource(R.string.bulk_by_ip)) })
+                    FilterChip(selected = byScenario, onClick = { byScenario = true }, label = { Text(stringResource(R.string.bulk_by_scenario)) })
+                }
+                if (!byScenario) {
+                    OutlinedTextField(
+                        value = ip,
+                        onValueChange = { ip = it.trim() },
+                        label = { Text(stringResource(R.string.bulk_by_ip)) },
+                        placeholder = { Text("203.0.113.7 · 198.51.100.0/24") },
+                        singleLine = true,
+                        isError = ip.isNotEmpty() && !valid,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(stringResource(R.string.bulk_ip_hint), style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(stringResource(R.string.bulk_scenario_hint), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+                    ) {
+                        scenarios.forEach { sc ->
+                            FilterChip(selected = scenario == sc, onClick = { scenario = sc }, label = { Text(shortScenario(sc)) })
+                        }
+                    }
+                }
+                if (valid) {
+                    Text(stringResource(R.string.bulk_listed, listed), style = MaterialTheme.typography.bodySmall)
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid && !busy, onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        val n = if (byScenario) backend.deleteDecisions(scenario = scenario)
+                        else backend.deleteDecisions(ipOrRange = target)
+                        onDone(context.resources.getQuantityString(R.plurals.bulk_done, n, n))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = e.message ?: e.javaClass.simpleName
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text(stringResource(R.string.bulk_confirm)) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }

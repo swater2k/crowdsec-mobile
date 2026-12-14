@@ -2,6 +2,7 @@ package tech.robben.csmobile.ui.main
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
@@ -30,6 +31,9 @@ import androidx.navigation.toRoute
 import tech.robben.csmobile.AppContainer
 import tech.robben.csmobile.ui.DeepLink
 import tech.robben.csmobile.ui.settings.SettingsScreen
+import tech.robben.csmobile.ui.manage.AllowlistsScreen
+import tech.robben.csmobile.ui.manage.ComponentsScreen
+import tech.robben.csmobile.ui.manage.ManageScreen
 import tech.robben.csmobile.ui.alerts.AlertDetailScreen
 import tech.robben.csmobile.ui.alerts.AlertsScreen
 import tech.robben.csmobile.ui.dashboard.DashboardScreen
@@ -41,6 +45,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object DecisionsRoute
 @Serializable data class AlertDetailRoute(val id: Long)
 @Serializable data object SettingsRoute
+@Serializable data object ManageRoute
+@Serializable data object AllowlistsRoute
+@Serializable data object ComponentsRoute
 
 private class TopLevel(
     @StringRes val label: Int,
@@ -53,6 +60,9 @@ private val topLevel = listOf(
     TopLevel(R.string.nav_dashboard, Icons.Filled.Home, DashboardRoute) { it.hasRoute<DashboardRoute>() },
     TopLevel(R.string.nav_alerts, Icons.Filled.Warning, AlertsRoute) { it.hasRoute<AlertsRoute>() || it.hasRoute<AlertDetailRoute>() },
     TopLevel(R.string.nav_decisions, Icons.Filled.Lock, DecisionsRoute) { it.hasRoute<DecisionsRoute>() },
+    TopLevel(R.string.nav_manage, Icons.Filled.Build, ManageRoute) {
+        it.hasRoute<ManageRoute>() || it.hasRoute<AllowlistsRoute>() || it.hasRoute<ComponentsRoute>()
+    },
 )
 
 @Composable
@@ -125,6 +135,18 @@ fun MainScaffold(
             }
             composable<DecisionsRoute> {
                 DecisionsScreen(backend)
+            }
+            composable<ManageRoute> {
+                ManageScreen(
+                    onOpenAllowlists = { nav.navigate(AllowlistsRoute) },
+                    onOpenComponents = { nav.navigate(ComponentsRoute) },
+                )
+            }
+            composable<AllowlistsRoute> {
+                AllowlistsScreen(backend = backend, onBack = { nav.popBackStack() })
+            }
+            composable<ComponentsRoute> {
+                ComponentsScreen(container = container, onBack = { nav.popBackStack() })
             }
             composable<SettingsRoute> {
                 SettingsScreen(container = container, onBack = { nav.popBackStack() })
