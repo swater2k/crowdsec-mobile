@@ -29,7 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import tech.robben.csmobile.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -86,10 +88,10 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Alert #$id") },
+                title = { Text(stringResource(R.string.alert_title, id.toString())) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -99,7 +101,7 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
                 ExtendedFloatingActionButton(
                     onClick = { banTarget = banValue },
                     icon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                    text = { Text("Ban source") },
+                    text = { Text(stringResource(R.string.alert_ban_source)) },
                 )
             }
         },
@@ -138,20 +140,20 @@ private fun AlertDetailContent(alert: LapiAlert, modifier: Modifier = Modifier) 
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(alert.scenario ?: "unknown scenario", style = MaterialTheme.typography.titleLarge)
+        Text(alert.scenario ?: stringResource(R.string.alert_unknown_scenario), style = MaterialTheme.typography.titleLarge)
         alert.message?.takeIf { it != alert.scenario }?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium)
         }
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Source", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.alert_source), style = MaterialTheme.typography.titleMedium)
                 val src = alert.source
-                LabeledValue("Value", src?.display, mono = true)
-                LabeledValue("Scope", src?.scope)
-                LabeledValue("Country", src?.cn?.takeIf { it.isNotBlank() }?.let { "${countryFlag(it)} $it" })
+                LabeledValue(stringResource(R.string.label_value), src?.display, mono = true)
+                LabeledValue(stringResource(R.string.label_scope), src?.scope)
+                LabeledValue(stringResource(R.string.label_country), src?.cn?.takeIf { it.isNotBlank() }?.let { "${countryFlag(it)} $it" })
                 LabeledValue(
-                    "AS",
+                    stringResource(R.string.label_as),
                     listOfNotNull(
                         src?.asNumber?.takeIf { it.isNotBlank() }?.let { "AS$it" },
                         src?.asName?.takeIf { it.isNotBlank() },
@@ -162,22 +164,22 @@ private fun AlertDetailContent(alert: LapiAlert, modifier: Modifier = Modifier) 
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Details", style = MaterialTheme.typography.titleMedium)
-                LabeledValue("Created", "${absoluteTime(alert.createdAt)} (${relativeTime(alert.createdAt)})")
-                LabeledValue("Machine", alert.machineId)
-                LabeledValue("Events", alert.eventsCount?.toString())
-                LabeledValue("Version", alert.scenarioVersion?.takeIf { it.isNotBlank() })
-                LabeledValue("Kind", alert.kind)
-                if (alert.simulated) LabeledValue("Mode", "Simulation")
+                Text(stringResource(R.string.alert_details), style = MaterialTheme.typography.titleMedium)
+                LabeledValue(stringResource(R.string.label_created), "${absoluteTime(alert.createdAt)} (${relativeTime(alert.createdAt)})")
+                LabeledValue(stringResource(R.string.label_machine), alert.machineId)
+                LabeledValue(stringResource(R.string.label_events), alert.eventsCount?.toString())
+                LabeledValue(stringResource(R.string.label_version), alert.scenarioVersion?.takeIf { it.isNotBlank() })
+                LabeledValue(stringResource(R.string.label_kind), alert.kind)
+                if (alert.simulated) LabeledValue(stringResource(R.string.label_mode), stringResource(R.string.mode_simulation))
                 alert.meta.orEmpty()
                     .filter { !it.key.isNullOrBlank() && !it.value.isNullOrBlank() }
                     .forEach { LabeledValue(it.key!!, it.value) }
             }
         }
 
-        Text("Decisions", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.alert_decisions), style = MaterialTheme.typography.titleMedium)
         if (alert.allDecisions.isEmpty()) {
-            Text("None", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.none), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             alert.allDecisions.forEach { DecisionLine(it) }
         }
@@ -187,6 +189,8 @@ private fun AlertDetailContent(alert: LapiAlert, modifier: Modifier = Modifier) 
 @Composable
 private fun DecisionLine(decision: LapiDecision) {
     val active = decision.isActive()
+    val untilText = decision.until?.let { stringResource(R.string.decision_until, absoluteTime(it)) }
+    val expiredText = stringResource(R.string.decision_expired)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(
             decision.type ?: "?",
@@ -196,7 +200,7 @@ private fun DecisionLine(decision: LapiDecision) {
         Text(
             listOfNotNull(
                 decision.value,
-                if (active) decision.until?.let { "until ${absoluteTime(it)}" } else "expired",
+                if (active) untilText else expiredText,
                 decision.origin,
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,

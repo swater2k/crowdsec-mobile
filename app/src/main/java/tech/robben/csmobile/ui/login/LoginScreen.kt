@@ -22,7 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import tech.robben.csmobile.R
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 
 class LoginViewModel(
     private val lapi: LapiBackend,
+    private val missingUrlMessage: String,
     initialUrl: String,
     initialMachineId: String,
 ) : ViewModel() {
@@ -72,7 +75,7 @@ class LoginViewModel(
 
     private fun normalizeUrl(raw: String): String {
         var value = raw.trim().trimEnd('/')
-        require(value.isNotEmpty()) { "Please enter the LAPI address" }
+        require(value.isNotEmpty()) { missingUrlMessage }
         if (!value.contains("://")) value = "https://$value"
         // People often paste the full API path – the app adds /v1 itself.
         return value.removeSuffix("/v1")
@@ -86,7 +89,8 @@ fun LoginScreen(
     initialMachineId: String,
     onConnected: () -> Unit,
 ) {
-    val vm: LoginViewModel = viewModel { LoginViewModel(lapi, initialUrl, initialMachineId) }
+    val missingUrl = stringResource(R.string.login_url_missing)
+    val vm: LoginViewModel = viewModel { LoginViewModel(lapi, missingUrl, initialUrl, initialMachineId) }
 
     Column(
         modifier = Modifier
@@ -97,9 +101,9 @@ fun LoginScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Connect to your CrowdSec LAPI", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "The app signs in as its own machine. Create one on the LAPI host:",
+            stringResource(R.string.login_intro),
             style = MaterialTheme.typography.bodyMedium,
         )
         Card(Modifier.fillMaxWidth()) {
@@ -111,7 +115,7 @@ fun LoginScreen(
             )
         }
         Text(
-            "Only expose the LAPI through your VPN or LAN – these credentials can add and remove bans.",
+            stringResource(R.string.login_warning),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -119,19 +123,19 @@ fun LoginScreen(
         OutlinedTextField(
             value = vm.url,
             onValueChange = { vm.url = it },
-            label = { Text("LAPI URL") },
+            label = { Text(stringResource(R.string.login_url)) },
             placeholder = { Text("http://192.168.1.10:8080") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             supportingText = if (vm.cleartextWarning) {
-                { Text("Unencrypted HTTP – only use this inside your LAN or VPN.") }
+                { Text(stringResource(R.string.login_http_warning)) }
             } else null,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = vm.machineId,
             onValueChange = { vm.machineId = it },
-            label = { Text("Machine ID") },
+            label = { Text(stringResource(R.string.login_machine_id)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
@@ -139,7 +143,7 @@ fun LoginScreen(
         OutlinedTextField(
             value = vm.password,
             onValueChange = { vm.password = it },
-            label = { Text("Machine password") },
+            label = { Text(stringResource(R.string.login_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -156,7 +160,7 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (vm.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text("Connect")
+            else Text(stringResource(R.string.login_connect))
         }
     }
 }

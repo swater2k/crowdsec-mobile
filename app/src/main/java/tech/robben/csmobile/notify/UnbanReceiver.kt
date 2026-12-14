@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import tech.robben.csmobile.CsApp
+import tech.robben.csmobile.R
 
 /** Handles the "Unban" action of an important-scenario notification. */
 class UnbanReceiver : BroadcastReceiver() {
@@ -23,12 +24,20 @@ class UnbanReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val lapi = app.container.lapi
-                check(lapi.ensureRestored()) { "Not signed in" }
+                check(lapi.ensureRestored()) { context.getString(R.string.not_signed_in) }
                 decisionIds.forEach { lapi.deleteDecision(it) }
                 NotificationManagerCompat.from(context).cancel(notificationId)
-                Notifier.simple(context, notificationId, "Unbanned $value", "The decision was removed from the LAPI.")
+                Notifier.simple(
+                    context, notificationId,
+                    context.getString(R.string.notif_unbanned_title, value),
+                    context.getString(R.string.notif_unbanned_text),
+                )
             } catch (e: Exception) {
-                Notifier.simple(context, notificationId, "Unban failed for $value", e.message ?: e.javaClass.simpleName)
+                Notifier.simple(
+                    context, notificationId,
+                    context.getString(R.string.notif_unban_failed, value),
+                    e.message ?: e.javaClass.simpleName,
+                )
             } finally {
                 pending.finish()
             }

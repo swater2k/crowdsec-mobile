@@ -1,0 +1,1 @@
+German translation. On Android 13 and newer the app language can be chosen independently of the system language.

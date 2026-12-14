@@ -19,13 +19,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import tech.robben.csmobile.data.CrowdSecBackend
 import kotlinx.coroutines.launch
 
 // Go durations as the LAPI expects them (no "d" unit).
-private val durations = listOf("1h" to "1h", "4h" to "4h", "1 day" to "24h", "7 days" to "168h", "30 days" to "720h")
+private val durations = listOf(
+    R.string.duration_1h to "1h",
+    R.string.duration_4h to "4h",
+    R.string.duration_1d to "24h",
+    R.string.duration_7d to "168h",
+    R.string.duration_30d to "720h",
+)
 private val types = listOf("ban", "captcha")
 
 /**
@@ -50,6 +59,7 @@ fun BanDialog(
     var allowlistedBy by remember { mutableStateOf<String?>(null) }
 
     val valid = looksLikeIpOrRange(value.trim())
+    val context = LocalContext.current
 
     fun submit(bypassAllowlist: Boolean) {
         busy = true
@@ -64,8 +74,8 @@ fun BanDialog(
                     }
                 }
                 backend.addDecision(value, duration, type, reason)
-                val label = durations.firstOrNull { it.second == duration }?.first ?: duration
-                onDone("${type.replaceFirstChar(Char::uppercase)} for ${value.trim()} ($label) added")
+                val label = durations.firstOrNull { it.second == duration }?.first?.let(context::getString) ?: duration
+                onDone(context.getString(R.string.ban_added, type.replaceFirstChar(Char::uppercase), value.trim(), label))
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {
@@ -78,47 +88,47 @@ fun BanDialog(
     if (blocked != null) {
         AlertDialog(
             onDismissRequest = { if (!busy) onDismiss() },
-            title = { Text("${value.trim()} is allowlisted") },
+            title = { Text(stringResource(R.string.ban_allowlisted_title, value.trim())) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Matched by: $blocked")
+                    Text(stringResource(R.string.ban_matched_by, blocked))
                     Text(
-                        "Adding the decision anyway overrides the allowlist for this value.",
+                        stringResource(R.string.ban_override_hint),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = { submit(bypassAllowlist = true) }) { Text("Add anyway") }
+                TextButton(enabled = !busy, onClick = { submit(bypassAllowlist = true) }) { Text(stringResource(R.string.ban_add_anyway)) }
             },
-            dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         )
         return
     }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Add decision") },
+        title = { Text(stringResource(R.string.ban_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it.trim() },
-                    label = { Text("IP or range") },
-                    placeholder = { Text("203.0.113.7 or 198.51.100.0/24") },
+                    label = { Text(stringResource(R.string.ban_value)) },
+                    placeholder = { Text("203.0.113.7 · 198.51.100.0/24") },
                     singleLine = true,
                     isError = value.isNotEmpty() && !valid,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Duration", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ban_duration), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     durations.forEach { (label, d) ->
-                        FilterChip(selected = duration == d, onClick = { duration = d }, label = { Text(label) })
+                        FilterChip(selected = duration == d, onClick = { duration = d }, label = { Text(stringResource(label)) })
                     }
                 }
-                Text("Type", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ban_type), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     types.forEach { t ->
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t) })
@@ -127,7 +137,7 @@ fun BanDialog(
                 OutlinedTextField(
                     value = reason,
                     onValueChange = { reason = it },
-                    label = { Text("Reason (optional)") },
+                    label = { Text(stringResource(R.string.ban_reason)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -135,8 +145,8 @@ fun BanDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && valid, onClick = { submit(bypassAllowlist = false) }) { Text("Add") }
+            TextButton(enabled = !busy && valid, onClick = { submit(bypassAllowlist = false) }) { Text(stringResource(R.string.ban_add)) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

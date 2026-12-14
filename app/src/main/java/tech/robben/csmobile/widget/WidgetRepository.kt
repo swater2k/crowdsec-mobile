@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import tech.robben.csmobile.CsApp
+import tech.robben.csmobile.R
 import tech.robben.csmobile.data.StatsCalculator
 import tech.robben.csmobile.data.StatsWindow
 import tech.robben.csmobile.notify.NetworkCheck
@@ -104,7 +105,7 @@ object WidgetRepository {
             when {
                 profile == null -> WidgetSnapshot(signedIn = false)
                 !NetworkCheck.mayReach(context, profile.url) ->
-                    (previous ?: WidgetSnapshot()).copy(error = "No Wi-Fi or VPN", refreshRequestedMillis = 0)
+                    (previous ?: WidgetSnapshot()).copy(error = context.getString(R.string.widget_no_network), refreshRequestedMillis = 0)
                 else -> {
                     val alerts = lapi.recentAlerts(Duration.ofHours(24), STATS_LIMIT)
                     val active = lapi.activeDecisions()

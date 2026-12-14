@@ -3,6 +3,7 @@ package tech.robben.csmobile.widget
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,24 +91,24 @@ private fun OverviewContent(s: WidgetSnapshot?) {
         Header("CrowdSec")
         Spacer(GlanceModifier.height(8.dp))
         when {
-            s == null -> Hint("Loading …")
-            !s.signedIn -> Hint("Open the app and sign in")
-            s.updatedAtMillis == 0L -> Hint(s.error ?: "Loading …")
+            s == null -> Hint(str(R.string.widget_loading))
+            !s.signedIn -> Hint(str(R.string.widget_sign_in))
+            s.updatedAtMillis == 0L -> Hint(s.error ?: str(R.string.widget_loading))
             else -> {
                 Row(GlanceModifier.fillMaxWidth()) {
                     Metric(
                         value = "${s.activeDecisions}",
-                        label = "active decisions",
+                        label = str(R.string.widget_active_decisions),
                         modifier = GlanceModifier.defaultWeight(),
                     )
                     Metric(
                         value = if (s.truncated) "${s.alerts24h}+" else "${s.alerts24h}",
-                        label = "alerts 24 h",
+                        label = str(R.string.widget_alerts_24h),
                         modifier = GlanceModifier.defaultWeight(),
                     )
                 }
                 Spacer(GlanceModifier.height(6.dp))
-                s.topScenario?.let { SmallText("Top: ${shortScenario(it)}") }
+                s.topScenario?.let { SmallText(str(R.string.widget_top, shortScenario(it))) }
                 Footer(s)
             }
         }
@@ -156,14 +157,14 @@ class LatestAlertsWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun LatestAlertsContent(s: WidgetSnapshot?) {
     val context = LocalContext.current
     WidgetFrame(clickToOpen = false) {
-        Header("Latest alerts")
+        Header(str(R.string.widget_latest_title))
         Spacer(GlanceModifier.height(6.dp))
         when {
-            s == null -> Hint("Loading …")
-            !s.signedIn -> Hint("Open the app and sign in")
-            s.updatedAtMillis == 0L -> Hint(s.error ?: "Loading …")
+            s == null -> Hint(str(R.string.widget_loading))
+            !s.signedIn -> Hint(str(R.string.widget_sign_in))
+            s.updatedAtMillis == 0L -> Hint(s.error ?: str(R.string.widget_loading))
             s.latest.isEmpty() -> {
-                Hint("No alerts in the last 24 hours")
+                Hint(str(R.string.widget_no_alerts))
                 Footer(s)
             }
             else -> {
@@ -233,7 +234,7 @@ private fun Header(title: String) {
         )
         Image(
             provider = ImageProvider(R.drawable.ic_refresh),
-            contentDescription = "Refresh",
+            contentDescription = str(R.string.widget_refresh),
             modifier = GlanceModifier.size(22.dp).clickable(actionRunCallback<RefreshAction>()),
             colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
         )
@@ -251,9 +252,9 @@ private fun Footer(s: WidgetSnapshot) {
         )
     }
     if (s.isRefreshing()) {
-        SmallText("Refreshing …")
+        SmallText(str(R.string.widget_refreshing))
     } else {
-        SmallText("Updated ${clockTime(Instant.ofEpochMilli(s.updatedAtMillis).toString(), withSeconds = true) ?: "–"}")
+        SmallText(str(R.string.widget_updated, clockTime(Instant.ofEpochMilli(s.updatedAtMillis).toString(), withSeconds = true) ?: "–"))
     }
 }
 
@@ -266,6 +267,10 @@ private fun Hint(text: String) {
 private fun SmallText(text: String) {
     Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp), maxLines = 1)
 }
+
+/** Glance has no stringResource(); read texts through the widget's context. */
+@Composable
+private fun str(@StringRes id: Int, vararg args: Any): String = LocalContext.current.getString(id, *args)
 
 /** "14:05" for today, otherwise the short local date. */
 private fun clockTime(iso: String?, withSeconds: Boolean = false): String? {

@@ -1,6 +1,9 @@
 package tech.robben.csmobile.data
 
+import android.content.Context
+import androidx.annotation.StringRes
 import tech.robben.csmobile.BuildConfig
+import tech.robben.csmobile.R
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -36,7 +39,14 @@ import javax.net.ssl.SSLException
  * memory; when it expires or the LAPI answers 401, the backend logs in again with the stored
  * machine credentials.
  */
-class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
+class LapiBackend(
+    private val store: SecureStore,
+    private val context: Context,
+) : CrowdSecBackend {
+
+    /** User-facing texts come from resources so they follow the app language. */
+    private fun str(@StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
+
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -236,22 +246,21 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
 
     /** Must be called with [authMutex] held. */
     private suspend fun login(): String {
-        val p = profile ?: throw BackendException("Not connected")
+        val p = profile ?: throw BackendException(str(R.string.err_not_connected))
         val body = json.encodeToString(WatcherAuthRequest.serializer(), WatcherAuthRequest(p.machineId, p.password))
         val (status, text) = raw(HttpMethod.Post, "/v1/watchers/login", body, emptyList(), bearer = null)
         if (status !in 200..299) {
             val detail = errorMessage(text)
             throw BackendException(
                 when (status) {
-                    401, 403 -> "Login rejected ($detail). Check machine ID and password, " +
-                        "and that the machine is validated (cscli machines list)."
-                    else -> "Login failed (HTTP $status): $detail"
+                    401, 403 -> str(R.string.err_login_rejected, detail)
+                    else -> str(R.string.err_login_failed, status, detail)
                 },
                 status,
             )
         }
         val response = json.decodeFromString(WatcherAuthResponse.serializer(), text)
-        val newToken = response.token ?: throw BackendException("The LAPI answered without a token")
+        val newToken = response.token ?: throw BackendException(str(R.string.err_no_token))
         token = newToken
         tokenExpiry = parseLapiTime(response.expire) ?: Instant.now().plusSeconds(50 * 60)
         return newToken
@@ -275,7 +284,7 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
             }
             return text
         }
-        throw BackendException("The LAPI keeps rejecting the session", 401)
+        throw BackendException(str(R.string.err_session_rejected), 401)
     }
 
     private suspend fun raw(
@@ -285,7 +294,7 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
         query: List<Pair<String, String>>,
         bearer: String?,
     ): Pair<Int, String> {
-        val base = profile?.url?.trimEnd('/') ?: throw BackendException("Not connected")
+        val base = profile?.url?.trimEnd('/') ?: throw BackendException(str(R.string.err_not_connected))
 
         val response = try {
             client.request(base + path) {
@@ -312,17 +321,14 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
 
         if (status in 300..399) {
             throw BackendException(
-                "Redirected to ${response.headers[HttpHeaders.Location] ?: "another page"}. " +
-                    "A proxy with its own login seems to sit in front of the LAPI. Machines bring " +
-                    "their own credentials, so let /v1/* pass through.",
+                str(R.string.err_redirect, response.headers[HttpHeaders.Location] ?: str(R.string.err_redirect_other)),
                 status,
             )
         }
         val isJson = response.contentType()?.match(ContentType.Application.Json) == true
         if (!isJson && text.isNotBlank()) {
             throw BackendException(
-                "Unexpected answer (HTTP $status). Is this the LAPI address, " +
-                    "for example http://192.168.1.10:8080 or https://lapi.example.com?",
+                str(R.string.err_unexpected, status),
                 status,
             )
         }
@@ -337,22 +343,18 @@ class LapiBackend(private val store: SecureStore) : CrowdSecBackend {
             ?: text.take(200)
 
     private fun networkMessage(e: Exception): String = when (e) {
-        is UnknownHostException -> "Host not found. Is your VPN connected?"
-        is ConnectException -> "Connection refused. Does the LAPI listen on a reachable " +
-            "address (listen_uri: 0.0.0.0:8080 instead of 127.0.0.1)?"
-        is SocketTimeoutException -> TIMEOUT_MESSAGE
-        is SSLException -> "TLS error: ${e.message}. For an internal CA, install its root " +
-            "certificate on the phone."
+        is UnknownHostException -> str(R.string.err_host)
+        is ConnectException -> str(R.string.err_refused)
+        is SocketTimeoutException -> str(R.string.err_timeout)
+        is SSLException -> str(R.string.err_tls, e.message.orEmpty())
         else ->
             // Ktor wraps connect/request timeouts in its own exception types.
-            if (e.javaClass.simpleName.contains("Timeout")) TIMEOUT_MESSAGE
+            if (e.javaClass.simpleName.contains("Timeout")) str(R.string.err_timeout)
             else e.message ?: e.javaClass.simpleName
     }
 
     private companion object {
         const val USER_AGENT = "lapi-mobile/" + BuildConfig.VERSION_NAME
-        const val TIMEOUT_MESSAGE = "No answer from the LAPI. Is it reachable from this network, " +
-            "and does a firewall allow this device on port 8080?"
         const val ACTIVE_DECISIONS_LIMIT = 1000
         const val STATS_LIMIT = 2000
         val NOT_SUPPORTED = setOf(404, 405)

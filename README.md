@@ -13,6 +13,7 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
 - Notifications (see below)
 - Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
+- English and German; on Android 13+ the language can be set per app
 - Material You with dynamic colors and a dark theme
 
 Community blocklist (CAPI) and third-party list entries are left out. There are far too many of them to browse on a phone.

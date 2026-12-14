@@ -18,7 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,7 +74,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
                 ready()
             } catch (e: BackendException) {
                 // Rejected credentials need a new login; anything else is a connectivity problem.
-                if (e.status == 401 || e.status == 403) needsLogin() else RootState.Offline(e.message ?: "Error")
+                if (e.status == 401 || e.status == 403) needsLogin() else RootState.Offline(e.message ?: e.javaClass.simpleName)
             } catch (e: Exception) {
                 RootState.Offline(e.message ?: e.javaClass.simpleName)
             }
@@ -143,11 +145,11 @@ fun AppRoot(
                     verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Can't reach the LAPI", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.offline_title), style = MaterialTheme.typography.titleLarge)
                     Text(s.message, textAlign = TextAlign.Center)
-                    Button(onClick = vm::check) { Text("Retry") }
-                    OutlinedButton(onClick = { showSettings = true }) { Text("Settings") }
-                    OutlinedButton(onClick = vm::signOut) { Text("Sign out / change server") }
+                    Button(onClick = vm::check) { Text(stringResource(R.string.retry)) }
+                    OutlinedButton(onClick = { showSettings = true }) { Text(stringResource(R.string.settings)) }
+                    OutlinedButton(onClick = vm::signOut) { Text(stringResource(R.string.offline_change_server)) }
                 }
             }
         }

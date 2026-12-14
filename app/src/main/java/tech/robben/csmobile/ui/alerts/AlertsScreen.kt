@@ -24,7 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import tech.robben.csmobile.data.CrowdSecBackend
@@ -85,12 +87,12 @@ fun AlertsScreen(backend: CrowdSecBackend, onOpen: (LapiAlert) -> Unit) {
     val vm: AlertsViewModel = viewModel { AlertsViewModel(backend) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Alerts") })
+        TopAppBar(title = { Text(stringResource(R.string.alerts_title)) })
         SearchField(
             value = vm.query,
             onValueChange = { vm.query = it },
             onSearch = vm::search,
-            placeholder = "IP, range, scenario, country, AS …",
+            placeholder = stringResource(R.string.alerts_search_hint),
         )
         val error = vm.error
         val visible = vm.visibleItems
@@ -103,7 +105,7 @@ fun AlertsScreen(backend: CrowdSecBackend, onOpen: (LapiAlert) -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (visible.isEmpty() && !vm.hasMore) {
-                    EmptyState(if (vm.items.isEmpty()) "No alerts" else "No loaded alert matches \"${vm.localFilter}\"")
+                    EmptyState(if (vm.items.isEmpty()) stringResource(R.string.alerts_empty) else stringResource(R.string.alerts_no_match, vm.localFilter))
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(visible, key = vm::keyOf) { alert ->
@@ -160,10 +162,10 @@ private fun AlertRow(alert: LapiAlert, onClick: () -> Unit) {
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (active > 0) {
-                Pill("$active active", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                Pill(stringResource(R.string.pill_active, active), MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
             }
             if (alert.simulated) {
-                Pill("sim", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                Pill(stringResource(R.string.pill_sim), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
             }
         }
     }

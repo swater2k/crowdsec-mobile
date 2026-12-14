@@ -25,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -90,16 +92,16 @@ fun DashboardScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text("Dashboard")
+                    Text(stringResource(R.string.dashboard_title))
                     Text(serverLabel, style = MaterialTheme.typography.labelSmall)
                 }
             },
             actions = {
                 IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
                 }
                 IconButton(onClick = onSignOut) {
-                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sign out")
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = stringResource(R.string.sign_out))
                 }
             },
         )
@@ -108,7 +110,7 @@ fun DashboardScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StatsWindow.entries.forEach { w ->
-                FilterChip(selected = vm.window == w, onClick = { vm.select(w) }, label = { Text(w.label) })
+                FilterChip(selected = vm.window == w, onClick = { vm.select(w) }, label = { Text(stringResource(w.labelRes)) })
             }
         }
         when (val s = vm.state) {
@@ -135,15 +137,15 @@ private fun DashboardContent(stats: DashboardStats) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCard(
-                    "Alerts (${stats.window.label})",
+                    stringResource(R.string.dashboard_alerts, stringResource(stats.window.labelRes)),
                     if (stats.truncated) "${stats.alerts}+" else "${stats.alerts}",
                     null,
                     Modifier.weight(1f),
                 )
                 StatCard(
-                    "Active decisions",
+                    stringResource(R.string.dashboard_active),
                     "${stats.activeDecisions}",
-                    if (stats.manualDecisions > 0) "${stats.manualDecisions} manual" else null,
+                    if (stats.manualDecisions > 0) stringResource(R.string.dashboard_manual, stats.manualDecisions) else null,
                     Modifier.weight(1f),
                 )
             }
@@ -151,19 +153,19 @@ private fun DashboardContent(stats: DashboardStats) {
         if (stats.truncated) {
             item {
                 Text(
-                    "More alerts than the app fetches at once – the top lists cover the newest ones.",
+                    stringResource(R.string.dashboard_truncated),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        item { TopList("Top scenarios", stats.topScenarios) { shortScenario(it.label) } }
-        item { TopList("Top countries", stats.topCountries) { "${countryFlag(it.extra)} ${it.label}".trim() } }
-        item { TopList("Top sources", stats.topSources) { it.label } }
-        item { TopList("Top networks (AS)", stats.topAs) { it.label } }
+        item { TopList(stringResource(R.string.top_scenarios), stats.topScenarios) { shortScenario(it.label) } }
+        item { TopList(stringResource(R.string.top_countries), stats.topCountries) { "${countryFlag(it.extra)} ${it.label}".trim() } }
+        item { TopList(stringResource(R.string.top_sources), stats.topSources) { it.label } }
+        item { TopList(stringResource(R.string.top_networks), stats.topAs) { it.label } }
         item {
             Text(
-                "Community blocklist entries are not included.",
+                stringResource(R.string.dashboard_no_capi),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

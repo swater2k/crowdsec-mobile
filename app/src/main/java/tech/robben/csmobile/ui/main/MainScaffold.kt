@@ -14,7 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import tech.robben.csmobile.R
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -40,16 +43,16 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute
 
 private class TopLevel(
-    val label: String,
+    @StringRes val label: Int,
     val icon: ImageVector,
     val route: Any,
     val matches: (NavDestination) -> Boolean,
 )
 
 private val topLevel = listOf(
-    TopLevel("Dashboard", Icons.Filled.Home, DashboardRoute) { it.hasRoute<DashboardRoute>() },
-    TopLevel("Alerts", Icons.Filled.Warning, AlertsRoute) { it.hasRoute<AlertsRoute>() || it.hasRoute<AlertDetailRoute>() },
-    TopLevel("Decisions", Icons.Filled.Lock, DecisionsRoute) { it.hasRoute<DecisionsRoute>() },
+    TopLevel(R.string.nav_dashboard, Icons.Filled.Home, DashboardRoute) { it.hasRoute<DashboardRoute>() },
+    TopLevel(R.string.nav_alerts, Icons.Filled.Warning, AlertsRoute) { it.hasRoute<AlertsRoute>() || it.hasRoute<AlertDetailRoute>() },
+    TopLevel(R.string.nav_decisions, Icons.Filled.Lock, DecisionsRoute) { it.hasRoute<DecisionsRoute>() },
 )
 
 @Composable
@@ -91,7 +94,7 @@ fun MainScaffold(
                             }
                         },
                         icon = { Icon(item.icon, contentDescription = null) },
-                        label = { Text(item.label) },
+                        label = { Text(stringResource(item.label)) },
                     )
                 }
             }

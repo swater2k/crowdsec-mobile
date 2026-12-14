@@ -34,7 +34,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import tech.robben.csmobile.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -101,14 +104,15 @@ class DecisionsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
         }
     }
 
-    fun delete(item: ActiveDecision, onResult: (String) -> Unit) {
+    /** @param onResult null on success, otherwise the error message (may be blank) */
+    fun delete(item: ActiveDecision, onResult: (error: String?) -> Unit) {
         viewModelScope.launch {
             try {
                 backend.deleteDecision(item.decision.id)
                 all = all.filterNot { it.decision.id == item.decision.id }
-                onResult("Decision for ${item.decision.value} removed")
+                onResult(null)
             } catch (e: Exception) {
-                onResult(e.message ?: "Delete failed")
+                onResult(e.message.orEmpty())
             }
         }
     }
@@ -122,12 +126,20 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
     val scope = rememberCoroutineScope()
     var showBan by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ActiveDecision?>(null) }
+    val context = LocalContext.current
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(if (vm.all.isNotEmpty()) "Active decisions (${vm.all.size})" else "Active decisions") }) },
+        topBar = {
+            TopAppBar(title = {
+                Text(
+                    if (vm.all.isNotEmpty()) stringResource(R.string.decisions_title_count, vm.all.size)
+                    else stringResource(R.string.decisions_title),
+                )
+            })
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { showBan = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "Add decision")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.decisions_add))
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -137,13 +149,13 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
                 value = vm.query,
                 onValueChange = { vm.query = it },
                 onSearch = {},
-                placeholder = "IP, scenario, country, AS …",
+                placeholder = stringResource(R.string.decisions_search_hint),
             )
             Row(Modifier.padding(horizontal = 16.dp)) {
                 FilterChip(
                     selected = vm.manualOnly,
                     onClick = { vm.manualOnly = !vm.manualOnly },
-                    label = { Text("Manual only") },
+                    label = { Text(stringResource(R.string.decisions_manual_only)) },
                 )
             }
             val error = vm.error
@@ -157,7 +169,7 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (visible.isEmpty()) {
-                        EmptyState(if (vm.all.isEmpty()) "No active decisions" else "Nothing matches the filter")
+                        EmptyState(stringResource(if (vm.all.isEmpty()) R.string.decisions_empty else R.string.decisions_no_match))
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
                             items(visible, key = { it.key }) { item ->
@@ -186,20 +198,30 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
     pendingDelete?.let { item ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Remove decision?") },
+            title = { Text(stringResource(R.string.decisions_remove_title)) },
             text = {
                 Text(
-                    "The ${item.decision.type ?: "decision"} for ${item.decision.value} is deleted from the LAPI. " +
-                        "Your bouncers stop blocking it with their next pull.",
+                    stringResource(
+                        R.string.decisions_remove_text,
+                        item.decision.type ?: stringResource(R.string.decision_default),
+                        item.decision.value.orEmpty(),
+                    ),
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
-                    vm.delete(item) { message -> scope.launch { snackbar.showSnackbar(message) } }
-                }) { Text("Remove") }
+                    vm.delete(item) { error ->
+                        val message = when {
+                            error == null -> context.getString(R.string.decisions_removed, item.decision.value.orEmpty())
+                            error.isBlank() -> context.getString(R.string.decisions_remove_failed)
+                            else -> error
+                        }
+                        scope.launch { snackbar.showSnackbar(message) }
+                    }
+                }) { Text(stringResource(R.string.decisions_remove)) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -207,6 +229,7 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
 @Composable
 private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
     val d = item.decision
+    val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTime(it)) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -221,10 +244,10 @@ private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
                 )
                 Pill(d.type ?: "ban", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                 if (item.isManual) {
-                    Pill("manual", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                    Pill(stringResource(R.string.pill_manual), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                 }
                 if (d.simulated) {
-                    Pill("sim", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                    Pill(stringResource(R.string.pill_sim), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
             Text(
@@ -236,7 +259,7 @@ private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
             Text(
                 listOfNotNull(
                     relativeTime(item.alert.createdAt),
-                    d.until?.let { "expires ${relativeTime(it)}" },
+                    expiresText,
                     item.alert.source?.asName?.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
@@ -246,7 +269,7 @@ private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
             )
         }
         IconButton(onClick = onDelete) {
-            Icon(Icons.Filled.Delete, contentDescription = "Remove decision")
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.decisions_remove_cd))
         }
     }
 }

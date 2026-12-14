@@ -1,5 +1,7 @@
 package tech.robben.csmobile.data
 
+import androidx.annotation.StringRes
+import tech.robben.csmobile.R
 import java.time.Duration
 import java.time.Instant
 
@@ -48,10 +50,10 @@ data class ActiveDecision(val decision: LapiDecision, val alert: LapiAlert) {
     val isManual: Boolean get() = decision.origin.equals("cscli", ignoreCase = true)
 }
 
-enum class StatsWindow(val label: String, val lapiDuration: String, val duration: Duration) {
-    DAY("24 h", "24h", Duration.ofHours(24)),
-    WEEK("7 days", "168h", Duration.ofDays(7)),
-    MONTH("30 days", "720h", Duration.ofDays(30)),
+enum class StatsWindow(@StringRes val labelRes: Int, val lapiDuration: String, val duration: Duration) {
+    DAY(R.string.window_day, "24h", Duration.ofHours(24)),
+    WEEK(R.string.window_week, "168h", Duration.ofDays(7)),
+    MONTH(R.string.window_month, "720h", Duration.ofDays(30)),
 }
 
 data class Count(val label: String, val count: Int, val extra: String? = null)

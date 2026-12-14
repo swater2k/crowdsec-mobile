@@ -3,6 +3,7 @@ package tech.robben.csmobile.ui.settings
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,7 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import tech.robben.csmobile.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -136,10 +139,10 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
             )
@@ -155,20 +158,20 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Notifications", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.settings_notifications), style = MaterialTheme.typography.titleLarge)
 
             if (!allowed && (s.pollingNeeded || s.dailySummary)) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Notifications are blocked for this app.")
-                        Button(onClick = ::ensurePermission) { Text("Allow notifications") }
+                        Text(stringResource(R.string.settings_blocked))
+                        Button(onClick = ::ensurePermission) { Text(stringResource(R.string.settings_allow)) }
                     }
                 }
             }
 
             SwitchRow(
-                title = "Important scenarios",
-                description = "Own notification with an Unban button for alerts whose scenario contains one of these words.",
+                title = stringResource(R.string.settings_important),
+                description = stringResource(R.string.settings_important_desc),
                 checked = s.importantScenarios,
                 onChange = { on -> toggle(on) { it.copy(importantScenarios = on) } },
             )
@@ -178,25 +181,24 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             HorizontalDivider()
 
             SwitchRow(
-                title = "New decisions",
-                description = "One grouped notification per check with the new bans of your own agents.",
+                title = stringResource(R.string.settings_new),
+                description = stringResource(R.string.settings_new_desc),
                 checked = s.newDecisions,
                 onChange = { on -> toggle(on) { it.copy(newDecisions = on) } },
             )
             HorizontalDivider()
 
             SwitchRow(
-                title = "LAPI not reachable",
-                description = "Tells you after ${PollWorker.FAILURES_BEFORE_ALERT} failed checks in a row, " +
-                    "and again when it works. A LAN/VPN-only LAPI is not checked on mobile data without VPN.",
+                title = stringResource(R.string.settings_unreachable),
+                description = stringResource(R.string.settings_unreachable_desc, PollWorker.FAILURES_BEFORE_ALERT),
                 checked = s.unreachable,
                 onChange = { on -> toggle(on) { it.copy(unreachable = on) } },
             )
             HorizontalDivider()
 
             SwitchRow(
-                title = "Daily summary",
-                description = "Alerts, active decisions and top scenarios of the last 24 hours.",
+                title = stringResource(R.string.settings_daily),
+                description = stringResource(R.string.settings_daily_desc),
                 checked = s.dailySummary,
                 onChange = { on -> toggle(on) { it.copy(dailySummary = on) } },
             )
@@ -206,19 +208,18 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             HorizontalDivider()
 
             if (s.pollingNeeded) {
-                Text("Check every", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_interval), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NotificationSettings.INTERVALS.forEach { minutes ->
                         FilterChip(
                             selected = s.intervalMinutes == minutes,
                             onClick = { vm.update { it.copy(intervalMinutes = minutes) } },
-                            label = { Text("$minutes min") },
+                            label = { Text(stringResource(R.string.settings_minutes, minutes)) },
                         )
                     }
                 }
                 Text(
-                    "Android may delay background checks to save battery. Exclude the app from battery " +
-                        "optimization if notifications arrive late.",
+                    stringResource(R.string.settings_battery),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -228,20 +229,22 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 OutlinedButton(onClick = {
                     ensurePermission()
                     Notifier.test(context)
-                }) { Text("Test notification") }
+                }) { Text(stringResource(R.string.settings_test)) }
                 if (s.pollingNeeded) {
                     OutlinedButton(
                         enabled = !vm.checking,
                         onClick = { vm.checkNow { outcome -> scope.launch { snackbar.showSnackbar(outcome) } } },
-                    ) { Text(if (vm.checking) "Checking …" else "Check now") }
+                    ) { Text(stringResource(if (vm.checking) R.string.settings_checking else R.string.settings_check_now)) }
                 }
             }
             pollState?.let { st ->
+                val last = if (st.lastSuccessMillis > 0) relativeTime(Instant.ofEpochMilli(st.lastSuccessMillis).toString())
+                else stringResource(R.string.settings_never)
+                val failures = stringResource(R.string.settings_failures, st.consecutiveFailures)
                 Text(
                     buildString {
-                        append("Last successful check: ")
-                        append(if (st.lastSuccessMillis > 0) relativeTime(Instant.ofEpochMilli(st.lastSuccessMillis).toString()) else "never")
-                        if (st.consecutiveFailures > 0) append(" · failed checks in a row: ${st.consecutiveFailures}")
+                        append(stringResource(R.string.settings_last_success, last))
+                        if (st.consecutiveFailures > 0) append(" · ").append(failures)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -249,11 +252,24 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text("About", style = MaterialTheme.typography.titleLarge)
-            Text("LAPI Mobile for CrowdSec ${BuildConfig.VERSION_NAME}")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.settings_language_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    )
+                }) { Text(stringResource(R.string.settings_language)) }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
+            Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME))
             Text(
-                "Free software under the GNU General Public License v3.0. " +
-                    "Not affiliated with CrowdSec.",
+                stringResource(R.string.settings_license),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -281,12 +297,12 @@ private fun PatternsField(patterns: List<String>, onSave: (List<String>) -> Unit
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text("Watch list (comma separated)") },
-            supportingText = { Text("Matched against the scenario name, e.g. appsec, authelia, ssh-bf") },
+            label = { Text(stringResource(R.string.settings_watchlist)) },
+            supportingText = { Text(stringResource(R.string.settings_watchlist_hint)) },
             modifier = Modifier.fillMaxWidth(),
         )
         if (parsed != patterns) {
-            TextButton(onClick = { onSave(parsed) }) { Text("Save watch list") }
+            TextButton(onClick = { onSave(parsed) }) { Text(stringResource(R.string.settings_watchlist_save)) }
         }
     }
 }
@@ -295,7 +311,7 @@ private fun PatternsField(patterns: List<String>, onSave: (List<String>) -> Unit
 private fun HourSlider(hour: Int, onChange: (Int) -> Unit) {
     var value by remember(hour) { mutableFloatStateOf(hour.toFloat()) }
     Column {
-        Text("Daily at ${value.roundToInt()}:00", style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.settings_daily_at, value.roundToInt()), style = MaterialTheme.typography.bodyMedium)
         Slider(
             value = value,
             onValueChange = { value = it },

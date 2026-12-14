@@ -18,7 +18,7 @@ import tech.robben.csmobile.widget.WidgetScheduler
 class AppContainer(val context: Context) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val store = SecureStore(context)
-    val lapi = LapiBackend(store)
+    val lapi = LapiBackend(store, context)
     val notifications = NotificationStore(context)
 
     /** Brings the background work in line with the stored settings. */

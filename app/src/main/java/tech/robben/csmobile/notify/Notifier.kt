@@ -35,14 +35,14 @@ object Notifier {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannels(
             listOf(
-                NotificationChannel(CHANNEL_IMPORTANT, "Important scenarios", NotificationManager.IMPORTANCE_HIGH)
-                    .apply { description = "Alerts whose scenario matches your watch list" },
-                NotificationChannel(CHANNEL_DECISIONS, "New decisions", NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = "New bans from your own agents, grouped per check" },
-                NotificationChannel(CHANNEL_DAILY, "Daily summary", NotificationManager.IMPORTANCE_LOW)
-                    .apply { description = "One overview per day" },
-                NotificationChannel(CHANNEL_CONNECTION, "Connection", NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = "The LAPI cannot be reached" },
+                NotificationChannel(CHANNEL_IMPORTANT, context.getString(R.string.channel_important), NotificationManager.IMPORTANCE_HIGH)
+                    .apply { description = context.getString(R.string.channel_important_desc) },
+                NotificationChannel(CHANNEL_DECISIONS, context.getString(R.string.channel_decisions), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = context.getString(R.string.channel_decisions_desc) },
+                NotificationChannel(CHANNEL_DAILY, context.getString(R.string.channel_daily), NotificationManager.IMPORTANCE_LOW)
+                    .apply { description = context.getString(R.string.channel_daily_desc) },
+                NotificationChannel(CHANNEL_CONNECTION, context.getString(R.string.channel_connection), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = context.getString(R.string.channel_connection_desc) },
             )
         )
     }
@@ -69,8 +69,8 @@ object Notifier {
                     listOfNotNull(
                         target,
                         alert.scenario,
-                        decisionText?.let { "Decision: $it" },
-                        alert.machineId?.let { "Agent: $it" },
+                        decisionText?.let { context.getString(R.string.notif_decision, it) },
+                        alert.machineId?.let { context.getString(R.string.notif_agent, it) },
                     ).joinToString("\n")
                 )
             )
@@ -80,7 +80,7 @@ object Notifier {
 
         if (active.isNotEmpty()) {
             builder.addAction(
-                0, "Unban",
+                0, context.getString(R.string.notif_unban),
                 UnbanReceiver.pendingIntent(
                     context = context,
                     notificationId = notificationId,
@@ -102,12 +102,12 @@ object Notifier {
             .entries.sortedByDescending { it.value }.take(3)
             .joinToString(", ") { "${it.key} ×${it.value}" }
 
-        val style = NotificationCompat.InboxStyle().setSummaryText(if (count > lines.size) "+${count - lines.size} more" else null)
+        val style = NotificationCompat.InboxStyle().setSummaryText(if (count > lines.size) context.getString(R.string.notif_more, count - lines.size) else null)
         lines.forEach(style::addLine)
 
         val notificationId = (System.currentTimeMillis() / 1000 % Int.MAX_VALUE).toInt()
         val builder = base(context, CHANNEL_DECISIONS)
-            .setContentTitle(if (count == 1) "1 new decision" else "$count new decisions")
+            .setContentTitle(context.resources.getQuantityString(R.plurals.notif_new_decisions, count, count))
             .setContentText(topScenarios)
             .setStyle(style)
             .setGroup(GROUP_DECISIONS)
@@ -116,20 +116,23 @@ object Notifier {
     }
 
     fun dailySummary(context: Context, stats: DashboardStats) {
-        val headline = "${if (stats.truncated) "${stats.alerts}+" else stats.alerts} alerts · " +
-            "${stats.activeDecisions} active decisions"
+        val headline = context.getString(
+            R.string.notif_daily_headline,
+            if (stats.truncated) "${stats.alerts}+" else "${stats.alerts}",
+            stats.activeDecisions,
+        )
         val details = buildList {
             add(headline)
-            if (stats.manualDecisions > 0) add("${stats.manualDecisions} manual decisions")
+            if (stats.manualDecisions > 0) add(context.getString(R.string.notif_daily_manual, stats.manualDecisions))
             if (stats.topScenarios.isNotEmpty()) {
-                add("Top scenarios: " + stats.topScenarios.take(3).joinToString(", ") { "${shortScenario(it.label)} ×${it.count}" })
+                add(context.getString(R.string.notif_daily_top_scenarios, stats.topScenarios.take(3).joinToString(", ") { "${shortScenario(it.label)} ×${it.count}" }))
             }
             if (stats.topCountries.isNotEmpty()) {
-                add("Top countries: " + stats.topCountries.take(3).joinToString(", ") { "${countryFlag(it.extra)} ${it.label} ×${it.count}".trim() })
+                add(context.getString(R.string.notif_daily_top_countries, stats.topCountries.take(3).joinToString(", ") { "${countryFlag(it.extra)} ${it.label} ×${it.count}".trim() }))
             }
         }
         val builder = base(context, CHANNEL_DAILY)
-            .setContentTitle("CrowdSec – last 24 h")
+            .setContentTitle(context.getString(R.string.notif_daily_title))
             .setContentText(headline)
             .setStyle(NotificationCompat.BigTextStyle().bigText(details.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -139,9 +142,13 @@ object Notifier {
 
     fun unreachable(context: Context, failures: Int, reason: String?) {
         val builder = base(context, CHANNEL_CONNECTION)
-            .setContentTitle("LAPI not reachable")
-            .setContentText("$failures checks in a row failed")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull("$failures checks in a row failed.", reason).joinToString("\n")))
+            .setContentTitle(context.getString(R.string.notif_unreachable_title))
+            .setContentText(context.getString(R.string.notif_unreachable_text, failures))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    listOfNotNull(context.getString(R.string.notif_unreachable_text, failures), reason).joinToString("\n")
+                )
+            )
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp(context, ID_CONNECTION) {})
         post(context, ID_CONNECTION, builder)
@@ -149,8 +156,8 @@ object Notifier {
 
     fun reachableAgain(context: Context) {
         val builder = base(context, CHANNEL_CONNECTION)
-            .setContentTitle("LAPI reachable again")
-            .setContentText("Background checks work again.")
+            .setContentTitle(context.getString(R.string.notif_reachable_title))
+            .setContentText(context.getString(R.string.notif_reachable_text))
             .setTimeoutAfter(6 * 60 * 60 * 1000L)
             .setContentIntent(openApp(context, ID_CONNECTION) {})
         post(context, ID_CONNECTION, builder)
@@ -158,8 +165,8 @@ object Notifier {
 
     fun test(context: Context) {
         val builder = base(context, CHANNEL_IMPORTANT)
-            .setContentTitle("Test notification")
-            .setContentText("Notifications from LAPI Mobile work.")
+            .setContentTitle(context.getString(R.string.notif_test_title))
+            .setContentText(context.getString(R.string.notif_test_text))
             .setContentIntent(openApp(context, ID_TEST) {})
         post(context, ID_TEST, builder)
     }

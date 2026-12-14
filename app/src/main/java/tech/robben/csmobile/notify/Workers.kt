@@ -19,7 +19,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.annotation.StringRes
 import tech.robben.csmobile.CsApp
+import tech.robben.csmobile.R
 import tech.robben.csmobile.data.StatsWindow
 import java.net.URI
 import java.time.Duration
@@ -37,20 +39,22 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     // Periodic and manual checks must not count the same failure twice or race on the state.
     override suspend fun doWork(): Result = stateLock.withLock { Result.success(workDataOf(OUTCOME to check())) }
 
+    private fun str(@StringRes id: Int, vararg args: Any): String = applicationContext.getString(id, *args)
+
     /** Runs one check and returns a short, human readable outcome. */
     private suspend fun check(): String {
         val container = (applicationContext as CsApp).container
         val store = container.notifications
         val settings = store.settings()
-        if (!settings.pollingNeeded) return "Skipped: all background notifications are off"
+        if (!settings.pollingNeeded) return str(R.string.outcome_off)
 
         val lapi = container.lapi
-        if (!lapi.ensureRestored()) return "Skipped: not signed in"
-        val profile = lapi.currentProfile ?: return "Skipped: not signed in"
+        if (!lapi.ensureRestored()) return str(R.string.outcome_signed_out)
+        val profile = lapi.currentProfile ?: return str(R.string.outcome_signed_out)
 
         // A LAN/VPN-only LAPI can't be reached from mobile data without VPN: not a failure.
         if (!NetworkCheck.mayReach(applicationContext, profile.url)) {
-            return "Skipped: private LAPI address and neither Wi-Fi nor VPN active"
+            return str(R.string.outcome_no_network)
         }
 
         val state = store.state()
@@ -67,7 +71,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (lastSeen < 0) {
                 // First run: remember where we are instead of reporting history.
                 lastSeen = alerts.maxOfOrNull { it.id } ?: 0
-                outcome = "OK: first check, starting from the current alerts"
+                outcome = str(R.string.outcome_first)
             } else {
                 val fresh = alerts
                     .filter { it.id > state.lastSeenAlertId }
@@ -86,7 +90,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     Notifier.newDecisions(applicationContext, withDecisions)
                 }
                 lastSeen = maxOf(lastSeen, fresh.maxOfOrNull { it.id } ?: lastSeen)
-                outcome = "OK: ${fresh.size} new alert(s), ${important.size} important"
+                outcome = str(R.string.outcome_ok, fresh.size, important.size)
             }
 
             if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext)
@@ -104,7 +108,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             store.saveState(state.copy(consecutiveFailures = failures, unreachableNotified = notified))
             // Never retry early – the next period is the retry.
             val counter = if (settings.unreachable) "$failures/$FAILURES_BEFORE_ALERT" else "$failures"
-            return "Failed ($counter): ${e.message ?: e.javaClass.simpleName}"
+            return str(R.string.outcome_failed, counter, e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -178,7 +182,7 @@ object NotificationScheduler {
             .also { wm.enqueueUniqueWork(POLL_NOW, ExistingWorkPolicy.KEEP, it) }
             .id
         val info = wm.getWorkInfoByIdFlow(id).filterNotNull().first { it.state.isFinished }
-        return info.outputData.getString(PollWorker.OUTCOME) ?: "Check ${info.state.name.lowercase()}"
+        return info.outputData.getString(PollWorker.OUTCOME) ?: context.getString(R.string.outcome_state, info.state.name.lowercase())
     }
 
     fun cancelAll(context: Context) {

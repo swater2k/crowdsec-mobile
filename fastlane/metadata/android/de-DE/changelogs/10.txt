@@ -1,0 +1,1 @@
+Deutsche Übersetzung. Ab Android 13 lässt sich die App-Sprache unabhängig von der Systemsprache wählen.
