@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CS Mobile</string>
+    <!-- Launcher label stays short; the full name is "LAPI Mobile for CrowdSec". -->
+    <string name="app_name">LAPI Mobile</string>
 </resources>

@@ -1,0 +1,55 @@
+package tech.robben.csmobile.notify
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import tech.robben.csmobile.CsApp
+
+/** Handles the "Unban" action of an important-scenario notification. */
+class UnbanReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
+        val decisionIds = intent.getLongArrayExtra(EXTRA_DECISION_IDS) ?: return
+        val value = intent.getStringExtra(EXTRA_VALUE) ?: "?"
+        val app = context.applicationContext as CsApp
+        val pending = goAsync()
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val lapi = app.container.lapi
+                check(lapi.ensureRestored()) { "Not signed in" }
+                decisionIds.forEach { lapi.deleteDecision(it) }
+                NotificationManagerCompat.from(context).cancel(notificationId)
+                Notifier.simple(context, notificationId, "Unbanned $value", "The decision was removed from the LAPI.")
+            } catch (e: Exception) {
+                Notifier.simple(context, notificationId, "Unban failed for $value", e.message ?: e.javaClass.simpleName)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        private const val EXTRA_NOTIFICATION_ID = "notification_id"
+        private const val EXTRA_DECISION_IDS = "decision_ids"
+        private const val EXTRA_VALUE = "value"
+
+        fun pendingIntent(context: Context, notificationId: Int, decisionIds: LongArray, value: String): PendingIntent {
+            val intent = Intent(context, UnbanReceiver::class.java).apply {
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(EXTRA_DECISION_IDS, decisionIds)
+                putExtra(EXTRA_VALUE, value)
+            }
+            return PendingIntent.getBroadcast(
+                context, notificationId, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+    }
+}

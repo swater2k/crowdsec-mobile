@@ -1,0 +1,1 @@
+Benachrichtigungen (wichtige Szenarien mit Entsperren, neue Sperren, Tagesübersicht, LAPI nicht erreichbar), Einstellungsseite, neuer App-Name und neue Paket-ID.

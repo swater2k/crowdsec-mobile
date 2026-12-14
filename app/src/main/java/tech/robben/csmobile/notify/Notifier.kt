@@ -1,0 +1,218 @@
+package tech.robben.csmobile.notify
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import tech.robben.csmobile.MainActivity
+import tech.robben.csmobile.R
+import tech.robben.csmobile.data.DashboardStats
+import tech.robben.csmobile.data.LapiAlert
+import tech.robben.csmobile.ui.countryFlag
+import tech.robben.csmobile.ui.shortScenario
+
+/** Builds and posts all notifications of the app. */
+object Notifier {
+
+    const val CHANNEL_IMPORTANT = "important"
+    const val CHANNEL_DECISIONS = "decisions"
+    const val CHANNEL_DAILY = "daily"
+    const val CHANNEL_CONNECTION = "connection"
+
+    const val EXTRA_ALERT_ID = "tech.robben.csmobile.ALERT_ID"
+    const val EXTRA_OPEN_DECISIONS = "tech.robben.csmobile.OPEN_DECISIONS"
+
+    private const val ID_CONNECTION = 2
+    private const val ID_DAILY = 3
+    private const val ID_TEST = 4
+    private const val GROUP_DECISIONS = "decisions"
+
+    fun createChannels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_IMPORTANT, "Important scenarios", NotificationManager.IMPORTANCE_HIGH)
+                    .apply { description = "Alerts whose scenario matches your watch list" },
+                NotificationChannel(CHANNEL_DECISIONS, "New decisions", NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = "New bans from your own agents, grouped per check" },
+                NotificationChannel(CHANNEL_DAILY, "Daily summary", NotificationManager.IMPORTANCE_LOW)
+                    .apply { description = "One overview per day" },
+                NotificationChannel(CHANNEL_CONNECTION, "Connection", NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = "The LAPI cannot be reached" },
+            )
+        )
+    }
+
+    fun canNotify(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    // --- Individual notifications ------------------------------------------------------------
+
+    fun important(context: Context, alert: LapiAlert) {
+        val notificationId = idFor(alert.id)
+        val source = alert.source
+        val target = listOfNotNull(
+            "${countryFlag(source?.cn)} ${source?.display ?: "?"}".trim(),
+            source?.asName?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        val active = alert.activeDecisions().filterNot { it.isFromCommunityLists }
+        val decisionText = active.firstOrNull()?.let { "${it.type ?: "ban"} ${it.duration?.let(::roundDuration) ?: ""}".trim() }
+
+        val builder = base(context, CHANNEL_IMPORTANT)
+            .setContentTitle(shortScenario(alert.scenario))
+            .setContentText(listOfNotNull(target, decisionText).joinToString(" – "))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    listOfNotNull(
+                        target,
+                        alert.scenario,
+                        decisionText?.let { "Decision: $it" },
+                        alert.machineId?.let { "Agent: $it" },
+                    ).joinToString("\n")
+                )
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setContentIntent(openApp(context, notificationId) { putExtra(EXTRA_ALERT_ID, alert.id) })
+
+        if (active.isNotEmpty()) {
+            builder.addAction(
+                0, "Unban",
+                UnbanReceiver.pendingIntent(
+                    context = context,
+                    notificationId = notificationId,
+                    decisionIds = active.map { it.id }.toLongArray(),
+                    value = source?.display ?: "?",
+                ),
+            )
+        }
+        post(context, notificationId, builder)
+    }
+
+    fun newDecisions(context: Context, alerts: List<LapiAlert>) {
+        if (alerts.isEmpty()) return
+        val count = alerts.size
+        val lines = alerts.take(6).map {
+            "${countryFlag(it.source?.cn)} ${it.source?.display ?: "?"} · ${shortScenario(it.scenario)}".trim()
+        }
+        val topScenarios = alerts.groupingBy { shortScenario(it.scenario) }.eachCount()
+            .entries.sortedByDescending { it.value }.take(3)
+            .joinToString(", ") { "${it.key} ×${it.value}" }
+
+        val style = NotificationCompat.InboxStyle().setSummaryText(if (count > lines.size) "+${count - lines.size} more" else null)
+        lines.forEach(style::addLine)
+
+        val notificationId = (System.currentTimeMillis() / 1000 % Int.MAX_VALUE).toInt()
+        val builder = base(context, CHANNEL_DECISIONS)
+            .setContentTitle(if (count == 1) "1 new decision" else "$count new decisions")
+            .setContentText(topScenarios)
+            .setStyle(style)
+            .setGroup(GROUP_DECISIONS)
+            .setContentIntent(openApp(context, notificationId) { putExtra(EXTRA_OPEN_DECISIONS, true) })
+        post(context, notificationId, builder)
+    }
+
+    fun dailySummary(context: Context, stats: DashboardStats) {
+        val headline = "${if (stats.truncated) "${stats.alerts}+" else stats.alerts} alerts · " +
+            "${stats.activeDecisions} active decisions"
+        val details = buildList {
+            add(headline)
+            if (stats.manualDecisions > 0) add("${stats.manualDecisions} manual decisions")
+            if (stats.topScenarios.isNotEmpty()) {
+                add("Top scenarios: " + stats.topScenarios.take(3).joinToString(", ") { "${shortScenario(it.label)} ×${it.count}" })
+            }
+            if (stats.topCountries.isNotEmpty()) {
+                add("Top countries: " + stats.topCountries.take(3).joinToString(", ") { "${countryFlag(it.extra)} ${it.label} ×${it.count}".trim() })
+            }
+        }
+        val builder = base(context, CHANNEL_DAILY)
+            .setContentTitle("CrowdSec – last 24 h")
+            .setContentText(headline)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details.joinToString("\n")))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openApp(context, ID_DAILY) {})
+        post(context, ID_DAILY, builder)
+    }
+
+    fun unreachable(context: Context, failures: Int, reason: String?) {
+        val builder = base(context, CHANNEL_CONNECTION)
+            .setContentTitle("LAPI not reachable")
+            .setContentText("$failures checks in a row failed")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull("$failures checks in a row failed.", reason).joinToString("\n")))
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context, ID_CONNECTION) {})
+        post(context, ID_CONNECTION, builder)
+    }
+
+    fun reachableAgain(context: Context) {
+        val builder = base(context, CHANNEL_CONNECTION)
+            .setContentTitle("LAPI reachable again")
+            .setContentText("Background checks work again.")
+            .setTimeoutAfter(6 * 60 * 60 * 1000L)
+            .setContentIntent(openApp(context, ID_CONNECTION) {})
+        post(context, ID_CONNECTION, builder)
+    }
+
+    fun test(context: Context) {
+        val builder = base(context, CHANNEL_IMPORTANT)
+            .setContentTitle("Test notification")
+            .setContentText("Notifications from LAPI Mobile work.")
+            .setContentIntent(openApp(context, ID_TEST) {})
+        post(context, ID_TEST, builder)
+    }
+
+    fun simple(context: Context, notificationId: Int, title: String, text: String) {
+        post(
+            context, notificationId,
+            base(context, CHANNEL_IMPORTANT).setContentTitle(title).setContentText(text).setTimeoutAfter(60 * 60 * 1000L),
+        )
+    }
+
+    // --- Helpers -----------------------------------------------------------------------------
+
+    private fun base(context: Context, channel: String) =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_shield)
+            .setAutoCancel(true)
+            // Lock screen shows only "LAPI Mobile – contents hidden".
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+
+    private fun openApp(context: Context, requestCode: Int, extras: Intent.() -> Unit): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            extras()
+        }
+        return PendingIntent.getActivity(
+            context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    @SuppressLint("MissingPermission") // checked via areNotificationsEnabled()
+    private fun post(context: Context, id: Int, builder: NotificationCompat.Builder) {
+        if (!canNotify(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(id, builder.build())
+        } catch (_: SecurityException) {
+            // Permission revoked in the meantime – nothing to do.
+        }
+    }
+
+    /** Stable notification ID per alert, away from the fixed IDs above. */
+    fun idFor(alertId: Long): Int = (1000 + alertId % 1_000_000_000).toInt()
+
+    /** "3h59m58.123s" -> "4h" */
+    private fun roundDuration(goDuration: String): String {
+        val hours = Regex("""(\d+)h""").find(goDuration)?.groupValues?.get(1)?.toLongOrNull() ?: 0
+        val minutes = Regex("""(\d+)m(?!s)""").find(goDuration)?.groupValues?.get(1)?.toLongOrNull() ?: 0
+        val totalMinutes = hours * 60 + minutes + 1
+        return when {
+            totalMinutes >= 48 * 60 -> "${(totalMinutes + 720) / 1440}d"
+            totalMinutes >= 60 -> "${(totalMinutes + 30) / 60}h"
+            else -> "${totalMinutes}m"
+        }
+    }
+}

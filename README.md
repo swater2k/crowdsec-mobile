@@ -1,6 +1,6 @@
-# CS Mobile
+# LAPI Mobile for CrowdSec
 
-Native Android app for [CrowdSec](https://github.com/crowdsecurity/crowdsec). It talks directly to your CrowdSec Local API (LAPI). No extra dashboard or server component is needed.
+Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crowdsecurity/crowdsec). It talks directly to your CrowdSec Local API (LAPI). No extra dashboard, server component or cloud service is needed.
 
 ## Features
 
@@ -11,6 +11,7 @@ Native Android app for [CrowdSec](https://github.com/crowdsecurity/crowdsec). It
 - Add a ban or captcha for an IP or range, the same way `cscli decisions add` does
 - Remove decisions
 - Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
+- Notifications (see below)
 - Material You with dynamic colors and a dark theme
 
 Community blocklist (CAPI) and third-party list entries are left out. There are far too many of them to browse on a phone.
@@ -60,8 +61,29 @@ Enter the LAPI URL, for example `http://192.168.1.10:8080` or `https://lapi.exam
 - **Plain HTTP:** `http://` is allowed for LAN and VPN use, and the app shows a warning.
 - **Auth proxies:** Don't put the LAPI behind a forward-auth proxy (Authelia, Authentik …). The machine authenticates itself.
 
+## Notifications
+
+The LAPI cannot push to phones, so the app checks in the background every 15, 30 or 60 minutes. Every type is off until you turn it on in **Settings**:
+
+| Type | What you get |
+|---|---|
+| Important scenarios | One notification per alert whose scenario contains a word from your watch list (default: `appsec`, `authelia`), with an **Unban** button |
+| New decisions | One grouped notification per check with the new bans of your own agents |
+| LAPI not reachable | After 3 failed checks in a row, and again when it works |
+| Daily summary | Alerts, active decisions and top scenarios of the last 24 hours, at a time you choose |
+
+Bans placed from the app itself are not reported back. If the LAPI uses a private address, the app skips checks on mobile data without VPN instead of reporting the LAPI as down.
+
+Android may delay background work to save battery. If notifications arrive late, exclude the app from battery optimization.
+
 ## Security
 
 - The machine password is stored encrypted with a key held in the Android Keystore.
 - The LAPI session token (JWT, valid for one hour) is kept in memory only and renewed automatically.
 - Signing out removes the stored password.
+
+## License
+
+GNU General Public License v3.0, see [LICENSE](LICENSE).
+
+Not affiliated with CrowdSec. "CrowdSec" is a trademark of its respective owner.

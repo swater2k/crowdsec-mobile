@@ -1,0 +1,131 @@
+package tech.robben.csmobile.ui.main
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import tech.robben.csmobile.AppContainer
+import tech.robben.csmobile.ui.DeepLink
+import tech.robben.csmobile.ui.settings.SettingsScreen
+import tech.robben.csmobile.ui.alerts.AlertDetailScreen
+import tech.robben.csmobile.ui.alerts.AlertsScreen
+import tech.robben.csmobile.ui.dashboard.DashboardScreen
+import tech.robben.csmobile.ui.decisions.DecisionsScreen
+import kotlinx.serialization.Serializable
+
+@Serializable data object DashboardRoute
+@Serializable data object AlertsRoute
+@Serializable data object DecisionsRoute
+@Serializable data class AlertDetailRoute(val id: Long)
+@Serializable data object SettingsRoute
+
+private class TopLevel(
+    val label: String,
+    val icon: ImageVector,
+    val route: Any,
+    val matches: (NavDestination) -> Boolean,
+)
+
+private val topLevel = listOf(
+    TopLevel("Dashboard", Icons.Filled.Home, DashboardRoute) { it.hasRoute<DashboardRoute>() },
+    TopLevel("Alerts", Icons.Filled.Warning, AlertsRoute) { it.hasRoute<AlertsRoute>() || it.hasRoute<AlertDetailRoute>() },
+    TopLevel("Decisions", Icons.Filled.Lock, DecisionsRoute) { it.hasRoute<DecisionsRoute>() },
+)
+
+@Composable
+fun MainScaffold(
+    container: AppContainer,
+    serverLabel: String,
+    onSignOut: () -> Unit,
+    deepLink: DeepLink?,
+    onDeepLinkHandled: () -> Unit,
+) {
+    val backend = container.lapi
+    val nav = rememberNavController()
+    val backStack by nav.currentBackStackEntryAsState()
+    val current = backStack?.destination
+
+    LaunchedEffect(deepLink) {
+        when (deepLink) {
+            is DeepLink.Alert -> nav.navigate(AlertDetailRoute(deepLink.id)) { launchSingleTop = true }
+            DeepLink.Decisions -> nav.navigate(DecisionsRoute) {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+            }
+            null -> return@LaunchedEffect
+        }
+        onDeepLinkHandled()
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                topLevel.forEach { item ->
+                    NavigationBarItem(
+                        selected = current?.hierarchy?.any(item.matches) == true,
+                        onClick = {
+                            nav.navigate(item.route) {
+                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(item.icon, contentDescription = null) },
+                        label = { Text(item.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = nav,
+            startDestination = DashboardRoute,
+            modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
+        ) {
+            composable<DashboardRoute> {
+                DashboardScreen(
+                    backend = backend,
+                    serverLabel = serverLabel,
+                    onSignOut = onSignOut,
+                    onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
+                )
+            }
+            composable<AlertsRoute> {
+                AlertsScreen(backend) { alert -> nav.navigate(AlertDetailRoute(alert.id)) }
+            }
+            composable<AlertDetailRoute> { entry ->
+                AlertDetailScreen(
+                    backend = backend,
+                    id = entry.toRoute<AlertDetailRoute>().id,
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable<DecisionsRoute> {
+                DecisionsScreen(backend)
+            }
+            composable<SettingsRoute> {
+                SettingsScreen(container = container, onBack = { nav.popBackStack() })
+            }
+        }
+    }
+}

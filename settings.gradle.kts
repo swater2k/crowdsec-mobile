@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "crowdsec-mobile"
+rootProject.name = "lapi-mobile"
 include(":app")
