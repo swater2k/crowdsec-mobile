@@ -1,0 +1,1 @@
+Die Einstellungen sind auch erreichbar, wenn die LAPI beim App-Start nicht antwortet.

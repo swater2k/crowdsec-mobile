@@ -1,5 +1,6 @@
 package tech.robben.csmobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +30,7 @@ import tech.robben.csmobile.data.LapiBackend
 import tech.robben.csmobile.data.SecureStore
 import tech.robben.csmobile.ui.login.LoginScreen
 import tech.robben.csmobile.ui.main.MainScaffold
+import tech.robben.csmobile.ui.settings.SettingsScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -123,15 +128,26 @@ fun AppRoot(
             onConnected = vm::onConnected,
         )
 
-        is RootState.Offline -> Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Can't reach the LAPI", style = MaterialTheme.typography.titleLarge)
-            Text(s.message, textAlign = TextAlign.Center)
-            Button(onClick = vm::check) { Text("Retry") }
-            OutlinedButton(onClick = vm::signOut) { Text("Sign out / change server") }
+        is RootState.Offline -> {
+            // Settings are local, so they stay reachable while the LAPI is down
+            // (e.g. to run "Check now" or change notifications).
+            var showSettings by rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled = showSettings) { showSettings = false }
+            if (showSettings) {
+                SettingsScreen(container = container, onBack = { showSettings = false })
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Can't reach the LAPI", style = MaterialTheme.typography.titleLarge)
+                    Text(s.message, textAlign = TextAlign.Center)
+                    Button(onClick = vm::check) { Text("Retry") }
+                    OutlinedButton(onClick = { showSettings = true }) { Text("Settings") }
+                    OutlinedButton(onClick = vm::signOut) { Text("Sign out / change server") }
+                }
+            }
         }
 
         is RootState.Ready -> MainScaffold(
