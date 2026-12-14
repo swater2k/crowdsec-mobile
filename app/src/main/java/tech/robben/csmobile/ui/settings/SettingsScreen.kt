@@ -61,6 +61,8 @@ import tech.robben.csmobile.notify.NotificationScheduler
 import tech.robben.csmobile.notify.NotificationSettings
 import tech.robben.csmobile.notify.Notifier
 import tech.robben.csmobile.notify.PollWorker
+import tech.robben.csmobile.ui.relativeTime
+import java.time.Instant
 import kotlin.math.roundToInt
 
 class SettingsViewModel(private val container: AppContainer) : ViewModel() {
@@ -75,7 +77,23 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun checkNow() = NotificationScheduler.checkNow(container.context)
+    val state = container.notifications.stateFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    var checking by mutableStateOf(false)
+        private set
+
+    fun checkNow(onResult: (String) -> Unit) {
+        if (checking) return
+        checking = true
+        viewModelScope.launch {
+            try {
+                onResult(NotificationScheduler.checkNow(container.context))
+            } finally {
+                checking = false
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +101,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val pollState by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -211,11 +230,22 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     Notifier.test(context)
                 }) { Text("Test notification") }
                 if (s.pollingNeeded) {
-                    OutlinedButton(onClick = {
-                        vm.checkNow()
-                        scope.launch { snackbar.showSnackbar("Check started") }
-                    }) { Text("Check now") }
+                    OutlinedButton(
+                        enabled = !vm.checking,
+                        onClick = { vm.checkNow { outcome -> scope.launch { snackbar.showSnackbar(outcome) } } },
+                    ) { Text(if (vm.checking) "Checking …" else "Check now") }
                 }
+            }
+            pollState?.let { st ->
+                Text(
+                    buildString {
+                        append("Last successful check: ")
+                        append(if (st.lastSuccessMillis > 0) relativeTime(Instant.ofEpochMilli(st.lastSuccessMillis).toString()) else "never")
+                        if (st.consecutiveFailures > 0) append(" · failed checks in a row: ${st.consecutiveFailures}")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))

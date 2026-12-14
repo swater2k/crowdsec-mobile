@@ -88,15 +88,16 @@ class NotificationStore(private val context: Context) {
         return result
     }
 
-    suspend fun state(): PollState {
-        val prefs = context.notificationStore.data.first()
-        return PollState(
+    val stateFlow: Flow<PollState> = context.notificationStore.data.map { prefs ->
+        PollState(
             lastSeenAlertId = prefs[Keys.lastSeen] ?: -1,
             lastSuccessMillis = prefs[Keys.lastSuccess] ?: 0,
             consecutiveFailures = prefs[Keys.failures] ?: 0,
             unreachableNotified = prefs[Keys.unreachableNotified] ?: false,
         )
     }
+
+    suspend fun state(): PollState = stateFlow.first()
 
     suspend fun saveState(state: PollState) {
         context.notificationStore.edit { prefs ->

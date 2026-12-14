@@ -1,0 +1,1 @@
+Check now no longer cancels a running check, shows the result and the time of the last successful check.

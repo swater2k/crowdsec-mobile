@@ -11,8 +11,14 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.data.StatsWindow
 import java.net.URI
@@ -28,18 +34,24 @@ import java.util.concurrent.TimeUnit
  */
 class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    // Periodic and manual checks must not count the same failure twice or race on the state.
+    override suspend fun doWork(): Result = stateLock.withLock { Result.success(workDataOf(OUTCOME to check())) }
+
+    /** Runs one check and returns a short, human readable outcome. */
+    private suspend fun check(): String {
         val container = (applicationContext as CsApp).container
         val store = container.notifications
         val settings = store.settings()
-        if (!settings.pollingNeeded) return Result.success()
+        if (!settings.pollingNeeded) return "Skipped: all background notifications are off"
 
         val lapi = container.lapi
-        if (!lapi.ensureRestored()) return Result.success()
-        val profile = lapi.currentProfile ?: return Result.success()
+        if (!lapi.ensureRestored()) return "Skipped: not signed in"
+        val profile = lapi.currentProfile ?: return "Skipped: not signed in"
 
         // A LAN/VPN-only LAPI can't be reached from mobile data without VPN: not a failure.
-        if (!NetworkCheck.mayReach(applicationContext, profile.url)) return Result.success()
+        if (!NetworkCheck.mayReach(applicationContext, profile.url)) {
+            return "Skipped: private LAPI address and neither Wi-Fi nor VPN active"
+        }
 
         val state = store.state()
         val now = Instant.now()
@@ -51,9 +63,11 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val alerts = lapi.recentAlerts(window, limit = 500)
 
             var lastSeen = state.lastSeenAlertId
+            var outcome: String
             if (lastSeen < 0) {
                 // First run: remember where we are instead of reporting history.
                 lastSeen = alerts.maxOfOrNull { it.id } ?: 0
+                outcome = "OK: first check, starting from the current alerts"
             } else {
                 val fresh = alerts
                     .filter { it.id > state.lastSeenAlertId }
@@ -72,10 +86,12 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     Notifier.newDecisions(applicationContext, withDecisions)
                 }
                 lastSeen = maxOf(lastSeen, fresh.maxOfOrNull { it.id } ?: lastSeen)
+                outcome = "OK: ${fresh.size} new alert(s), ${important.size} important"
             }
 
             if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext)
             store.saveState(PollState(lastSeen, now.toEpochMilli(), consecutiveFailures = 0, unreachableNotified = false))
+            return outcome
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -86,13 +102,16 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 notified = true
             }
             store.saveState(state.copy(consecutiveFailures = failures, unreachableNotified = notified))
+            // Never retry early – the next period is the retry.
+            val counter = if (settings.unreachable) "$failures/$FAILURES_BEFORE_ALERT" else "$failures"
+            return "Failed ($counter): ${e.message ?: e.javaClass.simpleName}"
         }
-        // Never retry early – the next period is the retry.
-        return Result.success()
     }
 
     companion object {
         const val FAILURES_BEFORE_ALERT = 3
+        const val OUTCOME = "outcome"
+        private val stateLock = Mutex()
     }
 }
 
@@ -147,11 +166,19 @@ object NotificationScheduler {
         }
     }
 
-    fun checkNow(context: Context) {
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            POLL_NOW, ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<PollWorker>().setConstraints(network).build(),
-        )
+    /**
+     * Starts a check – or joins the one already running, because replacing it would cancel
+     * it before it can count a failure – and suspends until it has finished.
+     * @return the outcome text of the check
+     */
+    suspend fun checkNow(context: Context): String {
+        val wm = WorkManager.getInstance(context)
+        val running = wm.getWorkInfosForUniqueWorkFlow(POLL_NOW).first().firstOrNull { !it.state.isFinished }
+        val id = running?.id ?: OneTimeWorkRequestBuilder<PollWorker>().build()
+            .also { wm.enqueueUniqueWork(POLL_NOW, ExistingWorkPolicy.KEEP, it) }
+            .id
+        val info = wm.getWorkInfoByIdFlow(id).filterNotNull().first { it.state.isFinished }
+        return info.outputData.getString(PollWorker.OUTCOME) ?: "Check ${info.state.name.lowercase()}"
     }
 
     fun cancelAll(context: Context) {

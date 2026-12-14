@@ -1,0 +1,1 @@
+„Check now“ bricht laufende Prüfungen nicht mehr ab, zeigt das Ergebnis und den Zeitpunkt der letzten erfolgreichen Prüfung.
