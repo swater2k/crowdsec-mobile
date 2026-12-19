@@ -8,6 +8,15 @@ import java.net.InetAddress
  */
 class IpRange private constructor(private val network: ByteArray, private val prefix: Int) {
 
+    /** A single address (/32 or /128), not a range. */
+    val isSingle: Boolean get() = prefix == network.size * 8
+
+    /**
+     * True for a routable public address: not private, loopback, link-local, CGNAT,
+     * multicast or a documentation range. Only such addresses go to outside services.
+     */
+    val isPublic: Boolean get() = RESERVED.none { it.overlaps(this) }
+
     /** True when both ranges overlap, i.e. one contains the other. */
     fun overlaps(other: IpRange): Boolean {
         if (network.size != other.network.size) return false
@@ -16,6 +25,15 @@ class IpRange private constructor(private val network: ByteArray, private val pr
     }
 
     companion object {
+        private val RESERVED by lazy {
+            listOf(
+                "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+                "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15",
+                "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
+                "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8", "2001:db8::/32",
+            ).mapNotNull(::parse)
+        }
+
         /** Parses "203.0.113.7", "198.51.100.0/24", "2001:db8::1" or "2001:db8::/32"; null if invalid. */
         fun parse(text: String?): IpRange? {
             val value = text?.trim().orEmpty()

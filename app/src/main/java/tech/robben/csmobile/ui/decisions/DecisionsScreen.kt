@@ -1,5 +1,6 @@
 package tech.robben.csmobile.ui.decisions
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -132,7 +133,7 @@ class DecisionsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DecisionsScreen(backend: CrowdSecBackend) {
+fun DecisionsScreen(backend: CrowdSecBackend, onOpenIp: (String) -> Unit) {
     val vm: DecisionsViewModel = viewModel { DecisionsViewModel(backend) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -202,7 +203,12 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
                             items(visible, key = { it.key }) { item ->
-                                DecisionRow(item, ownIps?.matches(item.decision.value) == true, onDelete = { pendingDelete = item })
+                                DecisionRow(
+                                    item,
+                                    ownIps?.matches(item.decision.value) == true,
+                                    onOpen = item.decision.value?.takeIf(::looksLikeIpOrRange)?.let { v -> { onOpenIp(v) } },
+                                    onDelete = { pendingDelete = item },
+                                )
                                 HorizontalDivider()
                             }
                         }
@@ -272,11 +278,13 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
 }
 
 @Composable
-private fun DecisionRow(item: ActiveDecision, isProtected: Boolean, onDelete: () -> Unit) {
+private fun DecisionRow(item: ActiveDecision, isProtected: Boolean, onOpen: (() -> Unit)?, onDelete: () -> Unit) {
     val d = item.decision
     val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTime(it)) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth()
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

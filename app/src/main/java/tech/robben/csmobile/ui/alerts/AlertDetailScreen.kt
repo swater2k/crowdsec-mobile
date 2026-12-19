@@ -82,7 +82,7 @@ class AlertDetailViewModel(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
+fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit, onOpenIp: (String) -> Unit) {
     val vm: AlertDetailViewModel = viewModel(key = "alert:$id") { AlertDetailViewModel(backend, id) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -144,7 +144,7 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
         when (val s = vm.state) {
             Load.Loading -> CenteredProgress()
             is Load.Failed -> ErrorState(s.message) { vm.load() }
-            is Load.Ok -> AlertDetailContent(s.value, Modifier.padding(padding))
+            is Load.Ok -> AlertDetailContent(s.value, banValue, onOpenIp, Modifier.padding(padding))
         }
     }
 
@@ -213,7 +213,12 @@ private fun String?.isIpOrRangeScope(): Boolean =
     this == null || equals("ip", ignoreCase = true) || equals("range", ignoreCase = true)
 
 @Composable
-private fun AlertDetailContent(alert: LapiAlert, modifier: Modifier = Modifier) {
+private fun AlertDetailContent(
+    alert: LapiAlert,
+    ipValue: String?,
+    onOpenIp: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -240,6 +245,9 @@ private fun AlertDetailContent(alert: LapiAlert, modifier: Modifier = Modifier) 
                         src?.asName?.takeIf { it.isNotBlank() },
                     ).joinToString(" ").ifBlank { null },
                 )
+                if (ipValue != null) {
+                    TextButton(onClick = { onOpenIp(ipValue) }) { Text(stringResource(R.string.ip_open_profile)) }
+                }
             }
         }
 

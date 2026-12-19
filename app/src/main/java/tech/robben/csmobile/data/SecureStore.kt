@@ -75,6 +75,7 @@ class SecureStore(private val context: Context) {
     private val activeKey = stringPreferencesKey("active_profile")
     private val lockOnOpenKey = booleanPreferencesKey("lock_on_open")
     private val lockChangesKey = booleanPreferencesKey("lock_before_changes")
+    private val ctiKeyKey = stringPreferencesKey("cti_key_enc")
 
     // Single-profile keys of versions up to 0.5, migrated once.
     private val legacyUrlKey = stringPreferencesKey("lapi_url")
@@ -90,6 +91,19 @@ class SecureStore(private val context: Context) {
     }
 
     suspend fun lock(): LockSettings = lockSettings.first()
+
+    /** Whether a CrowdSec CTI API key is stored (the key itself stays encrypted). */
+    val hasCtiKey: Flow<Boolean> = context.dataStore.data.map { !it[ctiKeyKey].isNullOrBlank() }
+
+    suspend fun ctiKey(): String? = context.dataStore.data.first()[ctiKeyKey]?.let(::decrypt)
+
+    /** Stores the CTI key encrypted; null or blank removes it. */
+    suspend fun saveCtiKey(key: String?) {
+        val value = key?.trim().orEmpty()
+        context.dataStore.edit {
+            if (value.isEmpty()) it.remove(ctiKeyKey) else it[ctiKeyKey] = encrypt(value)
+        }
+    }
 
     suspend fun saveLock(settings: LockSettings) {
         context.dataStore.edit {

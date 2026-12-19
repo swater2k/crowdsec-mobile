@@ -45,6 +45,7 @@ import tech.robben.csmobile.ui.alerts.AlertDetailScreen
 import tech.robben.csmobile.ui.alerts.AlertsScreen
 import tech.robben.csmobile.ui.dashboard.DashboardScreen
 import tech.robben.csmobile.ui.decisions.DecisionsScreen
+import tech.robben.csmobile.ui.ip.IpProfileScreen
 import kotlinx.serialization.Serializable
 
 @Serializable data object DashboardRoute
@@ -57,6 +58,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object AddProfileRoute
 @Serializable data object AllowlistsRoute
 @Serializable data object ComponentsRoute
+@Serializable data class IpProfileRoute(val value: String)
 
 private class TopLevel(
     @StringRes val label: Int,
@@ -68,6 +70,7 @@ private class TopLevel(
 private val topLevel = listOf(
     TopLevel(R.string.nav_dashboard, Icons.Filled.Home, DashboardRoute) { it.hasRoute<DashboardRoute>() },
     TopLevel(R.string.nav_alerts, Icons.Filled.Warning, AlertsRoute) { it.hasRoute<AlertsRoute>() || it.hasRoute<AlertDetailRoute>() },
+    // IpProfileRoute belongs to whichever tab opened it, so no tab claims it.
     TopLevel(R.string.nav_decisions, Icons.Filled.Lock, DecisionsRoute) { it.hasRoute<DecisionsRoute>() },
     TopLevel(R.string.nav_manage, Icons.Filled.Build, ManageRoute) {
         it.hasRoute<ManageRoute>() || it.hasRoute<AllowlistsRoute>() || it.hasRoute<ComponentsRoute>()
@@ -144,15 +147,26 @@ fun MainScaffold(
                     backend = backend,
                     id = entry.toRoute<AlertDetailRoute>().id,
                     onBack = { nav.popBackStack() },
+                    onOpenIp = { nav.navigate(IpProfileRoute(it)) },
+                )
+            }
+            composable<IpProfileRoute> { entry ->
+                IpProfileScreen(
+                    container = container,
+                    backend = backend,
+                    value = entry.toRoute<IpProfileRoute>().value,
+                    onBack = { nav.popBackStack() },
+                    onOpenAlert = { nav.navigate(AlertDetailRoute(it)) },
                 )
             }
             composable<DecisionsRoute> {
-                DecisionsScreen(backend)
+                DecisionsScreen(backend, onOpenIp = { nav.navigate(IpProfileRoute(it)) })
             }
             composable<ManageRoute> {
                 ManageScreen(
                     onOpenAllowlists = { nav.navigate(AllowlistsRoute) },
                     onOpenComponents = { nav.navigate(ComponentsRoute) },
+                    onLookupIp = { nav.navigate(IpProfileRoute(it)) },
                 )
             }
             composable<AllowlistsRoute> {

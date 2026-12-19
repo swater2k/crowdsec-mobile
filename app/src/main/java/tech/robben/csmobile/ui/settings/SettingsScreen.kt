@@ -77,6 +77,9 @@ import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.net.URL
 import java.time.Instant
 import kotlin.math.roundToInt
@@ -100,6 +103,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             container.store.saveLock(settings)
             // The Unban button in notifications depends on the lock.
             NotificationScheduler.apply(container.context, container.notifications.settings())
+        }
+    }
+
+    val hasCtiKey = container.cti.hasKey.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun saveCtiKey(key: String?) {
+        viewModelScope.launch {
+            container.store.saveCtiKey(key)
+            if (key.isNullOrBlank()) container.cti.clearCache()
         }
     }
 
@@ -304,6 +316,16 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            val hasCtiKey by vm.hasCtiKey.collectAsStateWithLifecycle()
+            CtiSection(
+                hasKey = hasCtiKey,
+                onSave = { key ->
+                    vm.saveCtiKey(key)
+                    scope.launch { snackbar.showSnackbar(context.getString(R.string.cti_key_saved)) }
+                },
+                onRemove = { vm.saveCtiKey(null) },
+            )
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             val lockState = vm.lock.collectAsStateWithLifecycle().value
             if (lockState != null) {
                 LockSection(
@@ -358,6 +380,46 @@ private fun SwitchRow(title: String, description: String, checked: Boolean, onCh
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun CtiSection(hasKey: Boolean, onSave: (String) -> Unit, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    var key by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.cti_section), style = MaterialTheme.typography.titleLarge)
+        Text(
+            stringResource(R.string.cti_section_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (hasKey) {
+            Text(stringResource(R.string.cti_key_stored), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onRemove, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.cti_key_remove))
+            }
+        } else {
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it.trim() },
+                label = { Text(stringResource(R.string.cti_key)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                enabled = key.isNotBlank(),
+                onClick = { onSave(key); key = "" },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.cti_key_save)) }
+            TextButton(onClick = {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://app.crowdsec.net/")))
+                }
+            }) { Text(stringResource(R.string.cti_key_get)) }
+        }
     }
 }
 

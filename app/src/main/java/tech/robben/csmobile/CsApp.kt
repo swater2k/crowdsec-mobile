@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import tech.robben.csmobile.data.CtiRepository
 import tech.robben.csmobile.data.ProfileManager
 import tech.robben.csmobile.data.MetricsClient
 import tech.robben.csmobile.data.SecureStore
@@ -22,6 +23,7 @@ class AppContainer(val context: Context) {
     val profiles = ProfileManager(context, store)
     val metrics = MetricsClient(context)
     val notifications = NotificationStore(context)
+    val cti = CtiRepository(context, store)
 
     /** Brings the background work in line with the stored settings. */
     fun rescheduleNotifications() {

@@ -14,6 +14,7 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Unban by filter: all decisions for an IP/range or an exact scenario at once
 - Manage tab: view allowlists (read-only), activity of machines and bouncers (from the LAPI metrics)
 - Delete alerts (single or all for an IP) – only from IPs listed in the LAPI's `trusted_ips`
+- IP profile: everything your LAPI knows about an IP on one page, optionally enriched by the CrowdSec CTI
 - Protected IPs: alarm with Unban button as soon as your own IP (or office, family …) gets a decision
 - App lock with fingerprint, face or device PIN – when opening and/or before changes
 - Several LAPIs as profiles; switch on the dashboard, notifications cover all profiles
@@ -80,6 +81,24 @@ Add further LAPIs under **Dashboard → profile name → Manage profiles**. Each
 | Allowlists | Nothing extra; read-only (manage them with `cscli allowlists`) |
 | Machines & bouncers | The LAPI's Prometheus endpoint (`prometheus.listen_addr`, usually port 6060) reachable from the phone. The LAPI API has no list of machines or bouncers. "Active" means the component sent requests between two measurements. |
 | Deleting alerts | The phone's address as seen by the LAPI in `api.server.trusted_ips`. Deleting an alert also removes its decisions. |
+
+## IP profile
+
+Tap an active decision, use **IP profile** in an alert, or **Manage → Look up IP**. The page shows:
+
+- whether the IP is banned (with Unban per decision or all at once), allowlisted or one of your protected IPs
+- country, AS and network from the alerts, number of alerts, first and last alert, top scenarios
+- the alert history, each entry opens the alert
+- the menu copies the IP or opens its page in the CrowdSec CTI web app (no key needed)
+
+### Optional: CrowdSec CTI lookup
+
+With your own CTI API key (CrowdSec Console → Settings → CTI API Keys, stored under Settings → CrowdSec CTI) the profile can show reputation, classification, behaviours, attacks and scores from the CrowdSec network.
+
+- Only on tap (**Look up in CTI**), never automatically – the free community key has a small monthly quota.
+- Only single public IPs: private, reserved and documentation ranges and your protected IPs are never sent.
+- Results are cached on the device for 24 hours.
+- The key is stored encrypted with a key from the Android Keystore.
 
 ## Notifications
 
