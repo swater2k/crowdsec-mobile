@@ -490,8 +490,8 @@ private fun ProfileContent(
                 }
             }
         }
-        // Room for the floating button.
-        Spacer(Modifier.height(72.dp))
+        // Room for the floating button, so the last row stays tappable.
+        Spacer(Modifier.height(96.dp))
     }
 }
 

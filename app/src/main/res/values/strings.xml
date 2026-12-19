@@ -307,7 +307,7 @@
     <string name="cti_scores">Scores</string>
     <string name="cti_score_threat">threat %d/5</string>
     <string name="cti_score_aggr">aggressiveness %d/5</string>
-    <string name="cti_score_trust">trust %d/5</string>
+    <string name="cti_score_trust">reliability %d/5</string>
     <string name="cti_rdns">Reverse DNS</string>
     <string name="cti_first_seen">First seen</string>
     <string name="cti_last_seen">Last seen</string>

@@ -296,7 +296,7 @@
     <string name="cti_fetched">Stand: %s</string>
     <string name="cti_remaining">noch %d Abfragen</string>
     <string name="cti_reputation">Ruf: %s</string>
-    <string name="cti_confidence">Sicherheit: %s</string>
+    <string name="cti_confidence">Konfidenz: %s</string>
     <string name="cti_noise">Hintergrundrauschen: %s</string>
     <string name="cti_classification">Einstufung</string>
     <string name="cti_false_positive">Vermutlich harmlos</string>
@@ -305,7 +305,7 @@
     <string name="cti_scores">Bewertung</string>
     <string name="cti_score_threat">Bedrohung %d/5</string>
     <string name="cti_score_aggr">Aggressivität %d/5</string>
-    <string name="cti_score_trust">Vertrauen %d/5</string>
+    <string name="cti_score_trust">Verlässlichkeit %d/5</string>
     <string name="cti_rdns">Reverse DNS</string>
     <string name="cti_first_seen">Zuerst gesehen</string>
     <string name="cti_last_seen">Zuletzt gesehen</string>
