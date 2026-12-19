@@ -1,0 +1,1 @@
+Settings: buttons of the protected IP list no longer squeezed.

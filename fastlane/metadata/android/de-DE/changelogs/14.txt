@@ -1,0 +1,1 @@
+Einstellungen: Knöpfe der Liste geschützter IPs werden nicht mehr gequetscht.

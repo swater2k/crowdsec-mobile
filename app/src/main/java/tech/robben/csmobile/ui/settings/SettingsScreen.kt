@@ -420,8 +420,10 @@ private fun ProtectedIpsField(
             modifier = Modifier.fillMaxWidth(),
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !busy, onClick = {
+        // Stacked, not side by side: the German labels are too long for one row.
+        OutlinedButton(
+            enabled = !busy,
+            onClick = {
                 busy = true
                 error = null
                 scope.launch {
@@ -430,9 +432,12 @@ private fun ProtectedIpsField(
                     else if (ip !in parsed) text = (parsed + ip).joinToString("\n")
                     busy = false
                 }
-            }) { Text(stringResource(R.string.settings_protect_add_public)) }
-            if (parsed != entries && invalid.isEmpty()) {
-                TextButton(onClick = { onSave(parsed) }) { Text(stringResource(R.string.settings_watchlist_save)) }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.settings_protect_add_public)) }
+        if (parsed != entries && invalid.isEmpty()) {
+            Button(onClick = { onSave(parsed) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.settings_watchlist_save))
             }
         }
     }
