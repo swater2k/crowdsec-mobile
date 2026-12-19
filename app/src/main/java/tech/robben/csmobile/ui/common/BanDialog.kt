@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import tech.robben.csmobile.data.CrowdSecBackend
+import tech.robben.csmobile.ui.lock.rememberActionGuard
 import kotlinx.coroutines.launch
 
 // Go durations as the LAPI expects them (no "d" unit).
@@ -50,6 +51,8 @@ fun BanDialog(
     onDone: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val guard = rememberActionGuard()
+    val ownIps = rememberProtectedIps()
     var value by remember { mutableStateOf(initialValue) }
     var duration by remember { mutableStateOf("4h") }
     var type by remember { mutableStateOf("ban") }
@@ -66,6 +69,7 @@ fun BanDialog(
         error = null
         scope.launch {
             try {
+                if (!guard.allow()) return@launch
                 if (!bypassAllowlist) {
                     val match = backend.checkAllowlist(value)
                     if (match != null) {
@@ -122,6 +126,13 @@ fun BanDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (ownIps?.matches(value.trim()) == true) {
+                    Text(
+                        stringResource(R.string.ban_own_ip_warning),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 Text(stringResource(R.string.ban_duration), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     durations.forEach { (label, d) ->

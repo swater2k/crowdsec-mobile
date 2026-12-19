@@ -14,6 +14,8 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Unban by filter: all decisions for an IP/range or an exact scenario at once
 - Manage tab: view allowlists (read-only), activity of machines and bouncers (from the LAPI metrics)
 - Delete alerts (single or all for an IP) – only from IPs listed in the LAPI's `trusted_ips`
+- Protected IPs: alarm with Unban button as soon as your own IP (or office, family …) gets a decision
+- App lock with fingerprint, face or device PIN – when opening and/or before changes
 - Several LAPIs as profiles; switch on the dashboard, notifications cover all profiles
 - Notifications (see below)
 - Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
@@ -88,6 +90,7 @@ The LAPI cannot push to phones, so the app checks in the background every 15, 30
 | Important scenarios | One notification per alert whose scenario contains a word from your watch list (default: `appsec`, `authelia`), with an **Unban** button |
 | New decisions | One grouped notification per check with the new bans of your own agents |
 | LAPI not reachable | After 3 failed checks in a row, and again when it works |
+| Protect own IPs | As soon as a decision hits one of your protected IPs or ranges, once per decision, with an **Unban** button |
 | Daily summary | Alerts, active decisions and top scenarios of the last 24 hours, at a time you choose |
 
 Bans placed from the app itself are not reported back. If the LAPI uses a private address, the app skips checks on mobile data without VPN instead of reporting the LAPI as down.
@@ -104,6 +107,8 @@ Android may delay background work to save battery. If notifications arrive late,
 Widgets refresh every 30 minutes and when you tap the refresh icon. Without Wi-Fi or VPN they keep the last numbers and show a hint.
 
 ## Security
+
+- Optional app lock (Settings → App lock): fingerprint, face or device PIN when opening (again after 1 minute in the background) and/or before every change. While it is on, notifications show no Unban button.
 
 - The machine password is stored encrypted with a key held in the Android Keystore.
 - The LAPI session token (JWT, valid for one hour) is kept in memory only and renewed automatically.

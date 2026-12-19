@@ -56,6 +56,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import tech.robben.csmobile.data.ActiveDecision
 import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.ui.common.BanDialog
+import tech.robben.csmobile.ui.common.rememberProtectedIps
+import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.EmptyState
 import tech.robben.csmobile.ui.common.ErrorState
@@ -134,6 +136,8 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
     val vm: DecisionsViewModel = viewModel { DecisionsViewModel(backend) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val guard = rememberActionGuard()
+    val ownIps = rememberProtectedIps()
     var showBan by remember { mutableStateOf(false) }
     var showBulk by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -198,7 +202,7 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
                     } else {
                         LazyColumn(Modifier.fillMaxSize()) {
                             items(visible, key = { it.key }) { item ->
-                                DecisionRow(item, onDelete = { pendingDelete = item })
+                                DecisionRow(item, ownIps?.matches(item.decision.value) == true, onDelete = { pendingDelete = item })
                                 HorizontalDivider()
                             }
                         }
@@ -249,13 +253,16 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
-                    vm.delete(item) { error ->
-                        val message = when {
-                            error == null -> context.getString(R.string.decisions_removed, item.decision.value.orEmpty())
-                            error.isBlank() -> context.getString(R.string.decisions_remove_failed)
-                            else -> error
+                    scope.launch {
+                        if (!guard.allow()) return@launch
+                        vm.delete(item) { error ->
+                            val message = when {
+                                error == null -> context.getString(R.string.decisions_removed, item.decision.value.orEmpty())
+                                error.isBlank() -> context.getString(R.string.decisions_remove_failed)
+                                else -> error
+                            }
+                            scope.launch { snackbar.showSnackbar(message) }
                         }
-                        scope.launch { snackbar.showSnackbar(message) }
                     }
                 }) { Text(stringResource(R.string.decisions_remove)) }
             },
@@ -265,7 +272,7 @@ fun DecisionsScreen(backend: CrowdSecBackend) {
 }
 
 @Composable
-private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
+private fun DecisionRow(item: ActiveDecision, isProtected: Boolean, onDelete: () -> Unit) {
     val d = item.decision
     val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTime(it)) }
     Row(
@@ -281,6 +288,9 @@ private fun DecisionRow(item: ActiveDecision, onDelete: () -> Unit) {
                     fontFamily = FontFamily.Monospace,
                 )
                 Pill(d.type ?: "ban", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                if (isProtected) {
+                    Pill(stringResource(R.string.pill_own_ip), MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.onError)
+                }
                 if (item.isManual) {
                     Pill(stringResource(R.string.pill_manual), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
                 }
@@ -323,6 +333,7 @@ private fun BulkUnbanDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val guard = rememberActionGuard()
     var byScenario by remember { mutableStateOf(false) }
     var ip by remember { mutableStateOf("") }
     var scenario by remember { mutableStateOf<String?>(null) }
@@ -378,6 +389,7 @@ private fun BulkUnbanDialog(
                 error = null
                 scope.launch {
                     try {
+                        if (!guard.allow()) return@launch
                         val n = if (byScenario) backend.deleteDecisions(scenario = scenario)
                         else backend.deleteDecisions(ipOrRange = target)
                         onDone(context.resources.getQuantityString(R.plurals.bulk_done, n, n))

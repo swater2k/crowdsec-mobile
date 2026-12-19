@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -27,8 +28,12 @@ data class NotificationSettings(
     /** Tell the user when the LAPI fails several checks in a row. */
     val unreachable: Boolean = false,
     val intervalMinutes: Int = 15,
+    /** Alarm when one of [protectedIps] (own IPs, family, office …) gets a decision. */
+    val protectOwnIps: Boolean = false,
+    val protectedIps: List<String> = emptyList(),
 ) {
-    val pollingNeeded: Boolean get() = newDecisions || importantScenarios || unreachable
+    val pollingNeeded: Boolean get() =
+        newDecisions || importantScenarios || unreachable || (protectOwnIps && protectedIps.isNotEmpty())
 
     fun isImportant(scenario: String?): Boolean {
         if (scenario.isNullOrBlank()) return false
@@ -57,6 +62,10 @@ class NotificationStore(private val context: Context) {
         val newDecisions = booleanPreferencesKey("new_decisions")
         val important = booleanPreferencesKey("important_scenarios")
         val patterns = stringPreferencesKey("important_patterns")
+        val protect = booleanPreferencesKey("protect_own_ips")
+        val protectedIps = stringPreferencesKey("protected_ips")
+        /** Decisions on protected IPs already reported, so each is reported once. */
+        fun reportedOwnIp(profile: String) = stringSetPreferencesKey("own_ip_reported:$profile")
         val daily = booleanPreferencesKey("daily_summary")
         val dailyHour = intPreferencesKey("daily_hour")
         val unreachable = booleanPreferencesKey("unreachable")
@@ -84,6 +93,8 @@ class NotificationStore(private val context: Context) {
             prefs[Keys.dailyHour] = updated.dailyHour.coerceIn(0, 23)
             prefs[Keys.unreachable] = updated.unreachable
             prefs[Keys.interval] = updated.intervalMinutes
+            prefs[Keys.protect] = updated.protectOwnIps
+            prefs[Keys.protectedIps] = updated.protectedIps.joinToString(",")
             result = updated
         }
         return result
@@ -116,7 +127,16 @@ class NotificationStore(private val context: Context) {
             prefs.remove(Keys.lastSuccess(profileId))
             prefs.remove(Keys.failures(profileId))
             prefs.remove(Keys.unreachableNotified(profileId))
+            prefs.remove(Keys.reportedOwnIp(profileId))
         }
+    }
+
+    suspend fun reportedOwnIpDecisions(profileId: String): Set<String> =
+        context.notificationStore.data.first()[Keys.reportedOwnIp(profileId)].orEmpty()
+
+    /** Keeps only IDs that are still active, so the set doesn't grow forever. */
+    suspend fun saveReportedOwnIpDecisions(profileId: String, ids: Set<String>) {
+        context.notificationStore.edit { it[Keys.reportedOwnIp(profileId)] = ids }
     }
 
     private fun toSettings(prefs: Preferences) = NotificationSettings(
@@ -129,5 +149,9 @@ class NotificationStore(private val context: Context) {
         dailyHour = prefs[Keys.dailyHour] ?: 20,
         unreachable = prefs[Keys.unreachable] ?: false,
         intervalMinutes = prefs[Keys.interval] ?: 15,
+        protectOwnIps = prefs[Keys.protect] ?: false,
+        protectedIps = prefs[Keys.protectedIps]
+            ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+            .orEmpty(),
     )
 }

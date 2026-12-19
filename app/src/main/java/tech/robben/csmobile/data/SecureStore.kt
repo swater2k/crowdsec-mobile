@@ -4,10 +4,13 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -41,6 +44,16 @@ data class LapiProfile(
     }
 }
 
+/** App lock: fingerprint/face or device PIN, see [tech.robben.csmobile.ui.lock.AppLock]. */
+data class LockSettings(
+    /** Ask when the app is opened or returns after a while in the background. */
+    val onOpen: Boolean = false,
+    /** Ask before changes: ban, unban, delete, profile edits. */
+    val beforeChanges: Boolean = false,
+) {
+    val any: Boolean get() = onOpen || beforeChanges
+}
+
 /** How a profile is persisted: the password is encrypted with a Keystore key. */
 @Serializable
 private data class StoredProfile(
@@ -60,6 +73,8 @@ class SecureStore(private val context: Context) {
 
     private val profilesKey = stringPreferencesKey("profiles_v2")
     private val activeKey = stringPreferencesKey("active_profile")
+    private val lockOnOpenKey = booleanPreferencesKey("lock_on_open")
+    private val lockChangesKey = booleanPreferencesKey("lock_before_changes")
 
     // Single-profile keys of versions up to 0.5, migrated once.
     private val legacyUrlKey = stringPreferencesKey("lapi_url")
@@ -69,6 +84,19 @@ class SecureStore(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val listSerializer = ListSerializer(StoredProfile.serializer())
+
+    val lockSettings: Flow<LockSettings> = context.dataStore.data.map { prefs ->
+        LockSettings(onOpen = prefs[lockOnOpenKey] ?: false, beforeChanges = prefs[lockChangesKey] ?: false)
+    }
+
+    suspend fun lock(): LockSettings = lockSettings.first()
+
+    suspend fun saveLock(settings: LockSettings) {
+        context.dataStore.edit {
+            it[lockOnOpenKey] = settings.onOpen
+            it[lockChangesKey] = settings.beforeChanges
+        }
+    }
 
     suspend fun profiles(): List<LapiProfile> {
         migrateLegacy()

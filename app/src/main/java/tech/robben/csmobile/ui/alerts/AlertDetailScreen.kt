@@ -47,6 +47,7 @@ import tech.robben.csmobile.data.LapiAlert
 import tech.robben.csmobile.data.LapiDecision
 import tech.robben.csmobile.ui.absoluteTime
 import tech.robben.csmobile.ui.common.BanDialog
+import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.LabeledValue
@@ -85,6 +86,7 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
     val vm: AlertDetailViewModel = viewModel(key = "alert:$id") { AlertDetailViewModel(backend, id) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val guard = rememberActionGuard()
     var banTarget by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf<Boolean?>(null) }
@@ -160,6 +162,7 @@ fun AlertDetailScreen(backend: CrowdSecBackend, id: Long, onBack: () -> Unit) {
                     confirmDeleteAll = null
                     scope.launch {
                         try {
+                            if (!guard.allow()) return@launch
                             val message = if (all) {
                                 val n = backend.deleteAlerts(banValue.orEmpty())
                                 context.resources.getQuantityString(R.plurals.alerts_deleted, n, n)

@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import tech.robben.csmobile.AppContainer
 import tech.robben.csmobile.R
 import tech.robben.csmobile.data.LapiProfile
+import tech.robben.csmobile.ui.lock.rememberActionGuard
 
 /** List, switch, edit and remove LAPI profiles. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,6 +60,7 @@ fun ProfilesScreen(container: AppContainer, onAdd: () -> Unit, onBack: () -> Uni
     val profiles by manager.profiles.collectAsStateWithLifecycle()
     val active by manager.active.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val guard = rememberActionGuard()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var editing by remember { mutableStateOf<LapiProfile?>(null) }
@@ -115,6 +117,7 @@ fun ProfilesScreen(container: AppContainer, onAdd: () -> Unit, onBack: () -> Uni
             profile = profile,
             onDismiss = { editing = null },
             onSave = { updated ->
+                if (!guard.allow()) return@EditProfileDialog
                 manager.update(updated)
                 editing = null
                 snackbar.showSnackbar(context.getString(R.string.profiles_saved))
@@ -131,6 +134,7 @@ fun ProfilesScreen(container: AppContainer, onAdd: () -> Unit, onBack: () -> Uni
                 TextButton(onClick = {
                     removing = null
                     scope.launch {
+                        if (!guard.allow()) return@launch
                         manager.remove(profile.id)
                         container.onProfileRemoved(profile.id, manager.profiles.value.size)
                     }

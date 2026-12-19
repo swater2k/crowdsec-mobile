@@ -22,7 +22,9 @@ import kotlinx.coroutines.sync.withLock
 import androidx.annotation.StringRes
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.R
+import tech.robben.csmobile.data.LapiBackend
 import tech.robben.csmobile.data.LapiProfile
+import tech.robben.csmobile.data.ProtectedIps
 import tech.robben.csmobile.data.StatsWindow
 import java.net.URI
 import java.time.Duration
@@ -51,10 +53,13 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val profiles = container.profiles.ensureLoaded()
         if (profiles.isEmpty()) return str(R.string.outcome_signed_out)
         val labelled = profiles.size > 1
+        // With the app lock on, unbanning needs the app – no Unban button in notifications.
+        val allowUnban = !container.store.lock().any
 
         // map is inline, so the suspend call is allowed here (joinToString's lambda is not).
         return profiles.map { profile ->
-            val outcome = checkProfile(profile, Notifier.Origin(profile.id, profile.name.takeIf { labelled }), settings)
+            val origin = Notifier.Origin(profile.id, profile.name.takeIf { labelled }, allowUnban)
+            val outcome = checkProfile(profile, origin, settings)
             if (labelled) "${profile.name}: $outcome" else outcome
         }.joinToString("\n")
     }
@@ -105,9 +110,11 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 outcome = str(R.string.outcome_ok, fresh.size, important.size)
             }
 
+            val ownIpHits = if (settings.protectOwnIps) checkProtectedIps(profile, lapi, origin, settings) else 0
+
             if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext, origin)
             store.saveState(profile.id, PollState(lastSeen, now.toEpochMilli(), consecutiveFailures = 0, unreachableNotified = false))
-            return outcome
+            return if (ownIpHits > 0) outcome + " · " + str(R.string.outcome_own_ip, ownIpHits) else outcome
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -122,6 +129,27 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val counter = if (settings.unreachable) "$failures/$FAILURES_BEFORE_ALERT" else "$failures"
             return str(R.string.outcome_failed, counter, e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /**
+     * Reports active decisions on the user's protected IPs, each decision once.
+     * @return number of currently blocked protected entries
+     */
+    private suspend fun checkProtectedIps(
+        profile: LapiProfile,
+        lapi: LapiBackend,
+        origin: Notifier.Origin,
+        settings: NotificationSettings,
+    ): Int {
+        val ownIps = ProtectedIps(settings.protectedIps)
+        if (ownIps.isEmpty) return 0
+        val store = (applicationContext as CsApp).container.notifications
+        val hits = lapi.activeDecisions().filter { ownIps.matches(it.decision.value) }
+        val reported = store.reportedOwnIpDecisions(profile.id)
+        hits.filter { it.key !in reported }.forEach { Notifier.ownIpBlocked(applicationContext, it, origin) }
+        // Remember only what is still active, so a later new ban is reported again.
+        store.saveReportedOwnIpDecisions(profile.id, hits.map { it.key }.toSet())
+        return hits.size
     }
 
     companion object {

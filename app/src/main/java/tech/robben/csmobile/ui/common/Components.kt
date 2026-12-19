@@ -19,6 +19,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import tech.robben.csmobile.CsApp
+import tech.robben.csmobile.data.ProtectedIps
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -121,3 +127,14 @@ private val ipv6OrRange = Regex("""^[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/\d{1,3})?$""")
 /** True for an IPv4/IPv6 address or CIDR range – those can be filtered by the LAPI itself. */
 fun looksLikeIpOrRange(value: String): Boolean =
     value.isNotEmpty() && (ipv4OrRange.matches(value) || ipv6OrRange.matches(value))
+
+/** The user's protected IPs while the own-IP alarm is on, otherwise null. */
+@Composable
+fun rememberProtectedIps(): ProtectedIps? {
+    val context = LocalContext.current
+    val flow = remember { (context.applicationContext as CsApp).container.notifications.settingsFlow }
+    val settings by flow.collectAsState(initial = null)
+    return remember(settings) {
+        settings?.takeIf { it.protectOwnIps }?.let { ProtectedIps(it.protectedIps) }?.takeIf { !it.isEmpty }
+    }
+}

@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import tech.robben.csmobile.MainActivity
 import tech.robben.csmobile.R
+import tech.robben.csmobile.data.ActiveDecision
 import tech.robben.csmobile.data.DashboardStats
 import tech.robben.csmobile.data.LapiAlert
 import tech.robben.csmobile.ui.countryFlag
@@ -22,15 +23,21 @@ object Notifier {
     const val CHANNEL_DECISIONS = "decisions"
     const val CHANNEL_DAILY = "daily"
     const val CHANNEL_CONNECTION = "connection"
+    const val CHANNEL_OWN_IP = "own_ip"
 
     const val EXTRA_ALERT_ID = "tech.robben.csmobile.ALERT_ID"
     const val EXTRA_OPEN_DECISIONS = "tech.robben.csmobile.OPEN_DECISIONS"
     const val EXTRA_PROFILE_ID = "tech.robben.csmobile.PROFILE_ID"
 
-    /** Which LAPI profile a notification belongs to; [label] is shown only with several profiles. */
-    data class Origin(val profileId: String, val label: String?)
+    /**
+     * Which LAPI profile a notification belongs to; [label] is shown only with several profiles.
+     * [allowUnban] is false while the app lock is on: unbanning then needs the app.
+     */
+    data class Origin(val profileId: String, val label: String?, val allowUnban: Boolean = true)
 
     private const val ID_CONNECTION = 2
+    /** Keeps own-IP notifications apart from alert notifications of the same profile. */
+    private const val OWN_IP_OFFSET = 500_000_000L
     private const val ID_DAILY = 3
     private const val ID_TEST = 4
     private const val GROUP_DECISIONS = "decisions"
@@ -45,6 +52,8 @@ object Notifier {
                     .apply { description = context.getString(R.string.channel_decisions_desc) },
                 NotificationChannel(CHANNEL_DAILY, context.getString(R.string.channel_daily), NotificationManager.IMPORTANCE_LOW)
                     .apply { description = context.getString(R.string.channel_daily_desc) },
+                NotificationChannel(CHANNEL_OWN_IP, context.getString(R.string.channel_own_ip), NotificationManager.IMPORTANCE_HIGH)
+                    .apply { description = context.getString(R.string.channel_own_ip_desc) },
                 NotificationChannel(CHANNEL_CONNECTION, context.getString(R.string.channel_connection), NotificationManager.IMPORTANCE_DEFAULT)
                     .apply { description = context.getString(R.string.channel_connection_desc) },
             )
@@ -83,7 +92,7 @@ object Notifier {
             .setSubText(origin.label)
             .setContentIntent(openApp(context, notificationId, origin) { putExtra(EXTRA_ALERT_ID, alert.id) })
 
-        if (active.isNotEmpty()) {
+        if (active.isNotEmpty() && origin.allowUnban) {
             builder.addAction(
                 0, context.getString(R.string.notif_unban),
                 UnbanReceiver.pendingIntent(
@@ -92,6 +101,41 @@ object Notifier {
                     notificationId = notificationId,
                     decisionIds = active.map { it.id }.toLongArray(),
                     value = source?.display ?: "?",
+                ),
+            )
+        }
+        post(context, notificationId, builder)
+    }
+
+    /** A decision hit one of the user's protected IPs. */
+    fun ownIpBlocked(context: Context, item: ActiveDecision, origin: Origin) {
+        val d = item.decision
+        val notificationId = idFor(origin, OWN_IP_OFFSET + d.id)
+        val value = d.value ?: "?"
+        val details = listOfNotNull(
+            "${d.type ?: "ban"} ${d.duration?.let(::roundDuration) ?: ""}".trim(),
+            shortScenario(d.scenario),
+            item.alert.machineId?.let { context.getString(R.string.notif_agent, it) },
+        ).joinToString(" · ")
+
+        val builder = base(context, CHANNEL_OWN_IP)
+            .setContentTitle(context.getString(R.string.notif_own_ip_title, value))
+            .setContentText(details)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(details + "\n" + context.getString(R.string.notif_own_ip_hint)))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setSubText(origin.label)
+            .setContentIntent(openApp(context, notificationId, origin) { putExtra(EXTRA_ALERT_ID, item.alert.id) })
+
+        if (origin.allowUnban) {
+            builder.addAction(
+                0, context.getString(R.string.notif_unban),
+                UnbanReceiver.pendingIntent(
+                    context = context,
+                    profileId = origin.profileId,
+                    notificationId = notificationId,
+                    decisionIds = longArrayOf(d.id),
+                    value = value,
                 ),
             )
         }

@@ -68,6 +68,16 @@ import tech.robben.csmobile.notify.NotificationSettings
 import tech.robben.csmobile.notify.Notifier
 import tech.robben.csmobile.notify.PollWorker
 import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.data.IpRange
+import tech.robben.csmobile.data.LockSettings
+import tech.robben.csmobile.data.ProtectedIps
+import tech.robben.csmobile.ui.lock.AppLock
+import tech.robben.csmobile.ui.lock.findActivity
+import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -81,6 +91,27 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             val updated = container.notifications.updateSettings(transform)
             NotificationScheduler.apply(container.context, updated)
         }
+    }
+
+    val lock = container.store.lockSettings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun saveLock(settings: LockSettings) {
+        viewModelScope.launch {
+            container.store.saveLock(settings)
+            // The Unban button in notifications depends on the lock.
+            NotificationScheduler.apply(container.context, container.notifications.settings())
+        }
+    }
+
+    /** Asks ipify.org for this device's public IPv4 (only on the user's tap). */
+    suspend fun publicIp(): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = URL("https://api.ipify.org").openConnection() as HttpURLConnection
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 8_000
+            connection.inputStream.bufferedReader().use { it.readText().trim() }
+                .takeIf { IpRange.parse(it) != null }
+        }.getOrNull()
     }
 
     /** Poll state of the profile shown in the app. */
@@ -203,6 +234,21 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             HorizontalDivider()
 
             SwitchRow(
+                title = stringResource(R.string.settings_protect),
+                description = stringResource(R.string.settings_protect_desc),
+                checked = s.protectOwnIps,
+                onChange = { on -> toggle(on) { it.copy(protectOwnIps = on) } },
+            )
+            if (s.protectOwnIps) {
+                ProtectedIpsField(
+                    entries = s.protectedIps,
+                    fetchPublicIp = vm::publicIp,
+                    onSave = { list -> vm.update { it.copy(protectedIps = list) } },
+                )
+            }
+            HorizontalDivider()
+
+            SwitchRow(
                 title = stringResource(R.string.settings_daily),
                 description = stringResource(R.string.settings_daily_desc),
                 checked = s.dailySummary,
@@ -258,6 +304,27 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            val lockState = vm.lock.collectAsStateWithLifecycle().value
+            if (lockState != null) {
+                LockSection(
+                    lock = lockState,
+                    onChange = { updated ->
+                        scope.launch {
+                            val activity = context.findActivity() as? FragmentActivity ?: return@launch
+                            if (!AppLock.isAvailable(context)) {
+                                snackbar.showSnackbar(context.getString(R.string.lock_unavailable))
+                                return@launch
+                            }
+                            // Changing the lock always needs authentication (also to prove it works).
+                            if (AppLock.authenticate(activity, context.getString(R.string.lock_confirm_title))) {
+                                vm.saveLock(updated)
+                            }
+                        }
+                    },
+                )
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleLarge)
                 Text(
@@ -291,6 +358,83 @@ private fun SwitchRow(title: String, description: String, checked: Boolean, onCh
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun LockSection(lock: LockSettings, onChange: (LockSettings) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.lock_section), style = MaterialTheme.typography.titleLarge)
+        SwitchRow(
+            title = stringResource(R.string.lock_on_open),
+            description = stringResource(R.string.lock_on_open_desc),
+            checked = lock.onOpen,
+            onChange = { onChange(lock.copy(onOpen = it)) },
+        )
+        SwitchRow(
+            title = stringResource(R.string.lock_before_changes),
+            description = stringResource(R.string.lock_before_changes_desc),
+            checked = lock.beforeChanges,
+            onChange = { onChange(lock.copy(beforeChanges = it)) },
+        )
+        if (lock.any) {
+            Text(
+                stringResource(R.string.lock_no_unban_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProtectedIpsField(
+    entries: List<String>,
+    fetchPublicIp: suspend () -> String?,
+    onSave: (List<String>) -> Unit,
+) {
+    val stored = entries.joinToString("\n")
+    var text by remember(stored) { mutableStateOf(stored) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val failed = stringResource(R.string.settings_protect_ip_failed)
+
+    val parsed = ProtectedIps.split(text)
+    val invalid = parsed.filter { IpRange.parse(it) == null }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text(stringResource(R.string.settings_protect_list)) },
+            placeholder = { Text("203.0.113.7\n198.51.100.0/24") },
+            supportingText = {
+                Text(
+                    if (invalid.isNotEmpty()) stringResource(R.string.settings_protect_invalid, invalid.joinToString(", "))
+                    else stringResource(R.string.settings_protect_list_hint)
+                )
+            },
+            isError = invalid.isNotEmpty(),
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    val ip = fetchPublicIp()
+                    if (ip == null) error = failed
+                    else if (ip !in parsed) text = (parsed + ip).joinToString("\n")
+                    busy = false
+                }
+            }) { Text(stringResource(R.string.settings_protect_add_public)) }
+            if (parsed != entries && invalid.isEmpty()) {
+                TextButton(onClick = { onSave(parsed) }) { Text(stringResource(R.string.settings_watchlist_save)) }
+            }
+        }
     }
 }
 
