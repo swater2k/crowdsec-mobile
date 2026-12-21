@@ -2,6 +2,15 @@
 
 Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crowdsecurity/crowdsec). It talks directly to your CrowdSec Local API (LAPI). No extra dashboard, server component or cloud service is needed.
 
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Dashboard">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Alerts">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Decisions">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="IP profile">
+</p>
+
+Screenshots show the built-in demo mode: all addresses are from documentation ranges, all names are made up.
+
 ## Features
 
 - Dashboard for the last 24 hours, 7 days or 30 days: alert count, active decisions, and top scenarios, countries, sources and networks
@@ -22,8 +31,16 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
 - Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
 - English and German; on Android 13+ the language can be set per app
 - Material You with dynamic colors and a dark theme
+- Demo mode with made-up data: try the app without a LAPI (**Try with demo data** on the first screen)
 
 Community blocklist (CAPI) and third-party list entries are left out. There are far too many of them to browse on a phone.
+
+## Installation
+
+- **[Obtainium](https://github.com/ImranR98/Obtainium)** (recommended): add `https://github.com/swater2k/crowdsec-mobile` as an app. Obtainium installs the APK from the GitHub releases and keeps it up to date.
+- **Manually:** download the APK from the [latest release](https://github.com/swater2k/crowdsec-mobile/releases/latest) and install it.
+
+Google Play will follow. Its builds are signed by Google, so they cannot update an APK installed from GitHub (and vice versa).
 
 ## Requirements
 

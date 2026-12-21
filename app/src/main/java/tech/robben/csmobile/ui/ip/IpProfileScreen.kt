@@ -92,6 +92,7 @@ import tech.robben.csmobile.ui.common.rememberProtectedIps
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.relativeTimeInline
 import tech.robben.csmobile.ui.shortScenario
 import java.time.Instant
 
@@ -446,7 +447,7 @@ private fun ProfileContent(
                     stringResource(R.string.ip_alert_count),
                     if (profile.truncated) "${IpProfileViewModel.ALERT_LIMIT}+" else profile.alerts.size.toString(),
                 )
-                LabeledValue(stringResource(R.string.ip_last_alert), profile.lastSeen?.let { "${absoluteTime(it)} (${relativeTime(it)})" })
+                LabeledValue(stringResource(R.string.ip_last_alert), profile.lastSeen?.let { "${absoluteTime(it)} (${relativeTimeInline(it)})" })
                 LabeledValue(stringResource(R.string.ip_first_alert), profile.firstSeen?.let { absoluteTime(it) })
                 if (src == null && profile.alerts.isEmpty()) {
                     Text(
@@ -475,7 +476,16 @@ private fun ProfileContent(
                 Column(Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.ip_scenarios), style = MaterialTheme.typography.titleMedium)
                     profile.topScenarios.forEach { (scenario, count) ->
-                        LabeledValue(count.toString(), scenario)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                shortScenario(scenario),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(count.toString(), style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -507,7 +517,7 @@ private fun ActiveLine(item: ActiveDecision, onDelete: () -> Unit) {
             Text(
                 listOfNotNull(
                     shortScenario(d.scenario),
-                    d.until?.let { stringResource(R.string.decision_expires, relativeTime(it)) },
+                    d.until?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) },
                     d.origin,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
@@ -580,7 +590,7 @@ private fun CtiCard(vm: IpProfileViewModel) {
                     }
                     Text(
                         buildString {
-                            append(stringResource(R.string.cti_fetched, relativeTime(Instant.ofEpochMilli(result.fetchedAtMillis).toString())))
+                            append(stringResource(R.string.cti_fetched, relativeTimeInline(Instant.ofEpochMilli(result.fetchedAtMillis).toString())))
                             result.remaining?.let { append(" · ").append(stringResource(R.string.cti_remaining, it)) }
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -660,7 +670,7 @@ private fun CtiDetails(info: CtiInfo) {
         LabeledValue(stringResource(R.string.ip_network), info.ipRange, mono = true)
         LabeledValue(stringResource(R.string.cti_rdns), info.reverseDns, mono = true)
         LabeledValue(stringResource(R.string.cti_first_seen), info.history?.firstSeen?.let { absoluteTime(it) })
-        LabeledValue(stringResource(R.string.cti_last_seen), info.history?.lastSeen?.let { "${absoluteTime(it)} (${relativeTime(it)})" })
+        LabeledValue(stringResource(R.string.cti_last_seen), info.history?.lastSeen?.let { "${absoluteTime(it)} (${relativeTimeInline(it)})" })
         LabeledValue(
             stringResource(R.string.cti_targets),
             info.targetCountries.entries.sortedByDescending { it.value }.take(3)

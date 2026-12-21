@@ -1,0 +1,1 @@
+Overview widget: labels no longer run together on narrow widgets.

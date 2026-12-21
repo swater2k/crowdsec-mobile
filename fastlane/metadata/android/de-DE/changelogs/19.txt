@@ -1,0 +1,1 @@
+Übersichts-Widget: Beschriftungen laufen auf schmalen Widgets nicht mehr ineinander.

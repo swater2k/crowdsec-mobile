@@ -23,6 +23,9 @@ fun relativeTime(iso: String?): String {
     ).toString()
 }
 
+/** [relativeTime] for use inside a sentence: "läuft ab in 3 Stunden", "(vor 7 Minuten)". */
+fun relativeTimeInline(iso: String?): String = relativeTime(iso).replaceFirstChar { it.lowercase() }
+
 private val absoluteFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
 
 fun absoluteTime(iso: String?): String {

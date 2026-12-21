@@ -325,6 +325,9 @@
     <string name="cti_key_stored">A key is stored (encrypted on this device).</string>
     <string name="cti_key_remove">Remove key</string>
     <string name="cti_key_get">Get a key: CrowdSec Console → Settings → CTI API Keys</string>
+    <string name="login_demo">Try with demo data</string>
+    <string name="login_demo_hint">Adds a profile with made-up alerts and decisions – no LAPI needed. Remove it later under Manage profiles.</string>
+    <string name="demo_profile_name">Demo</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d new decision</item>
         <item quantity="other">%d new decisions</item>

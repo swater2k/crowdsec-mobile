@@ -46,6 +46,7 @@ import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.Pill
 import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.relativeTimeInline
 
 class AllowlistsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
     var state by mutableStateOf<Load<List<LapiAllowlist>>>(Load.Loading)
@@ -170,7 +171,7 @@ private fun ItemRow(item: LapiAllowlistItem) {
         Text(
             listOfNotNull(
                 item.description?.takeIf { it.isNotBlank() },
-                if (expiry != null) stringResource(R.string.decision_expires, relativeTime(expiry))
+                if (expiry != null) stringResource(R.string.decision_expires, relativeTimeInline(expiry))
                 else stringResource(R.string.allowlist_no_expiry),
             ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,

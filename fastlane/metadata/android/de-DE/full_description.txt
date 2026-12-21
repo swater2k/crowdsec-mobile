@@ -11,6 +11,7 @@ LAPI Mobile ist eine inoffizielle Android-App für selbst betriebene CrowdSec-In
 <li>Mehrere LAPIs als Profile</li>
 <li>Alarm, wenn die eigene IP gesperrt wird; App-Sperre per Fingerabdruck</li>
 <li>IP-Steckbrief mit optionaler CrowdSec-CTI-Abfrage (eigener API-Schlüssel)</li>
+<li>Demo-Modus mit erfundenen Daten – ausprobieren ohne LAPI</li>
 <li>Benachrichtigungen: wichtige Szenarien mit Entsperren-Knopf, neue Sperren, Tagesübersicht, LAPI nicht erreichbar</li>
 </ul>
 

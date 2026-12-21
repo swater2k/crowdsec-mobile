@@ -323,6 +323,9 @@
     <string name="cti_key_stored">Ein Schlüssel ist hinterlegt (verschlüsselt auf diesem Gerät).</string>
     <string name="cti_key_remove">Schlüssel entfernen</string>
     <string name="cti_key_get">Schlüssel holen: CrowdSec Console → Settings → CTI API Keys</string>
+    <string name="login_demo">Mit Beispieldaten ausprobieren</string>
+    <string name="login_demo_hint">Legt ein Profil mit erfundenen Alerts und Sperren an – ohne LAPI. Entfernen kannst du es später unter Profile verwalten.</string>
+    <string name="demo_profile_name">Demo</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d neue Sperre</item>
         <item quantity="other">%d neue Sperren</item>

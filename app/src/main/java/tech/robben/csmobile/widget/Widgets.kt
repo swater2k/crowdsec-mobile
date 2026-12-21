@@ -96,10 +96,11 @@ private fun OverviewContent(s: WidgetSnapshot?) {
             s.updatedAtMillis == 0L -> Hint(s.error ?: str(R.string.widget_loading))
             else -> {
                 Row(GlanceModifier.fillMaxWidth()) {
+                    // Gap between the columns, so longer labels (English) don't run together.
                     Metric(
                         value = "${s.activeDecisions}",
                         label = str(R.string.widget_active_decisions),
-                        modifier = GlanceModifier.defaultWeight(),
+                        modifier = GlanceModifier.defaultWeight().padding(end = 8.dp),
                     )
                     Metric(
                         value = if (s.truncated) "${s.alerts24h}+" else "${s.alerts24h}",
@@ -123,7 +124,8 @@ private fun Metric(value: String, label: String, modifier: GlanceModifier) {
             style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
-        SmallText(label)
+        // Up to two lines: on narrow widgets the label wraps instead of spilling into the next column.
+        SmallText(label, maxLines = 2)
     }
 }
 
@@ -265,8 +267,8 @@ private fun Hint(text: String) {
 }
 
 @Composable
-private fun SmallText(text: String) {
-    Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp), maxLines = 1)
+private fun SmallText(text: String, maxLines: Int = 1) {
+    Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp), maxLines = maxLines)
 }
 
 /** Glance has no stringResource(); read texts through the widget's context. */

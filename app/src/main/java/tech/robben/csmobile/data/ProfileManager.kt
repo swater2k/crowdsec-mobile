@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class ProfileManager(private val context: Context, private val store: SecureStore) {
 
-    private val backends = ConcurrentHashMap<String, LapiBackend>()
+    private val backends = ConcurrentHashMap<String, CrowdSecBackend>()
     private val loadLock = Mutex()
     @Volatile private var loaded = false
 
@@ -38,11 +38,13 @@ class ProfileManager(private val context: Context, private val store: SecureStor
         loaded = true
     }
 
-    fun backendFor(profile: LapiProfile): LapiBackend =
-        backends.getOrPut(profile.id) { LapiBackend(context, profile) }.also { it.update(profile) }
+    fun backendFor(profile: LapiProfile): CrowdSecBackend =
+        backends.getOrPut(profile.id) {
+            if (profile.isDemo) DemoBackend() else LapiBackend(context, profile)
+        }.also { (it as? LapiBackend)?.update(profile) }
 
     /** Backend of the active profile, or null when no profile exists. */
-    suspend fun activeBackend(): LapiBackend? {
+    suspend fun activeBackend(): CrowdSecBackend? {
         ensureLoaded()
         return _active.value?.let(::backendFor)
     }
@@ -51,7 +53,7 @@ class ProfileManager(private val context: Context, private val store: SecureStor
 
     /** Checks the credentials against the LAPI, then stores the profile and makes it active. */
     suspend fun add(profile: LapiProfile) {
-        LapiBackend(context, profile).verify()
+        if (!profile.isDemo) LapiBackend(context, profile).verify()
         loadLock.withLock {
             store.upsert(profile)
             store.setActive(profile.id)
@@ -67,12 +69,31 @@ class ProfileManager(private val context: Context, private val store: SecureStor
         val old = profile(profile.id)
         val credentialsChanged = old == null || old.url != profile.url ||
             old.machineId != profile.machineId || old.password != profile.password
-        if (credentialsChanged) LapiBackend(context, profile).verify()
+        if (credentialsChanged && !profile.isDemo) LapiBackend(context, profile).verify()
         loadLock.withLock {
             store.upsert(profile)
             reload()
         }
-        backends[profile.id]?.update(profile)
+        (backends[profile.id] as? LapiBackend)?.update(profile)
+    }
+
+    /** Adds a profile with made-up data (or switches to the existing one). */
+    suspend fun addDemo(name: String) {
+        val existing = ensureLoaded().firstOrNull { it.isDemo }
+        if (existing != null) {
+            setActive(existing.id)
+            return
+        }
+        add(
+            LapiProfile(
+                id = LapiProfile.newId(),
+                name = name,
+                url = LapiProfile.DEMO_URL,
+                machineId = "demo",
+                password = "demo",
+                metricsUrl = LapiProfile.DEMO_METRICS_URL,
+            ),
+        )
     }
 
     suspend fun setActive(id: String) {

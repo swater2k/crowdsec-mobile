@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import androidx.annotation.StringRes
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.R
-import tech.robben.csmobile.data.LapiBackend
+import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.data.ProtectedIps
 import tech.robben.csmobile.data.StatsWindow
@@ -137,7 +137,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
      */
     private suspend fun checkProtectedIps(
         profile: LapiProfile,
-        lapi: LapiBackend,
+        lapi: CrowdSecBackend,
         origin: Notifier.Origin,
         settings: NotificationSettings,
     ): Int {

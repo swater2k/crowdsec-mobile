@@ -3,6 +3,8 @@ package tech.robben.csmobile.ui.alerts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,6 +57,7 @@ import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.Pill
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.relativeTimeInline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import android.widget.Toast
@@ -254,7 +257,7 @@ private fun AlertDetailContent(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text(stringResource(R.string.alert_details), style = MaterialTheme.typography.titleMedium)
-                LabeledValue(stringResource(R.string.label_created), "${absoluteTime(alert.createdAt)} (${relativeTime(alert.createdAt)})")
+                LabeledValue(stringResource(R.string.label_created), "${absoluteTime(alert.createdAt)} (${relativeTimeInline(alert.createdAt)})")
                 LabeledValue(stringResource(R.string.label_machine), alert.machineId)
                 LabeledValue(stringResource(R.string.label_events), alert.eventsCount?.toString())
                 LabeledValue(stringResource(R.string.label_version), alert.scenarioVersion?.takeIf { it.isNotBlank() })
@@ -272,6 +275,8 @@ private fun AlertDetailContent(
         } else {
             alert.allDecisions.forEach { DecisionLine(it) }
         }
+        // Room for the floating button, so the last row stays readable.
+        Spacer(Modifier.height(96.dp))
     }
 }
 

@@ -68,6 +68,7 @@ import tech.robben.csmobile.notify.NotificationSettings
 import tech.robben.csmobile.notify.Notifier
 import tech.robben.csmobile.notify.PollWorker
 import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.relativeTimeInline
 import tech.robben.csmobile.data.IpRange
 import tech.robben.csmobile.data.LockSettings
 import tech.robben.csmobile.data.ProtectedIps
@@ -302,7 +303,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             }
             pollState?.let { st ->
-                val last = if (st.lastSuccessMillis > 0) relativeTime(Instant.ofEpochMilli(st.lastSuccessMillis).toString())
+                val last = if (st.lastSuccessMillis > 0) relativeTimeInline(Instant.ofEpochMilli(st.lastSuccessMillis).toString())
                 else stringResource(R.string.settings_never)
                 val failures = stringResource(R.string.settings_failures, st.consecutiveFailures)
                 Text(

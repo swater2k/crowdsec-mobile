@@ -66,6 +66,7 @@ import tech.robben.csmobile.ui.common.Pill
 import tech.robben.csmobile.ui.common.SearchField
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.relativeTimeInline
 import tech.robben.csmobile.ui.shortScenario
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -280,7 +281,7 @@ fun DecisionsScreen(backend: CrowdSecBackend, onOpenIp: (String) -> Unit) {
 @Composable
 private fun DecisionRow(item: ActiveDecision, isProtected: Boolean, onOpen: (() -> Unit)?, onDelete: () -> Unit) {
     val d = item.decision
-    val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTime(it)) }
+    val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) }
     Row(
         modifier = Modifier.fillMaxWidth()
             .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)

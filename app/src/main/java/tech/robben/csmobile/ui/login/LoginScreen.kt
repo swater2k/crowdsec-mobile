@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -73,6 +74,23 @@ class LoginViewModel(
                     )
                 )
                 password = ""
+                onConnected()
+            } catch (e: Exception) {
+                error = e.message ?: e.javaClass.simpleName
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Adds the demo profile with made-up data – for trying the app and for screenshots. */
+    fun demo(name: String, onConnected: () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        viewModelScope.launch {
+            try {
+                profiles.addDemo(name)
                 onConnected()
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
@@ -191,5 +209,17 @@ fun LoginScreen(
                 else Text(stringResource(R.string.login_connect))
             }
         }
+
+        val demoName = stringResource(R.string.demo_profile_name)
+        TextButton(
+            onClick = { vm.demo(demoName, onConnected) },
+            enabled = !vm.busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.login_demo)) }
+        Text(
+            stringResource(R.string.login_demo_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

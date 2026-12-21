@@ -1,0 +1,1 @@
+Times inside sentences in lower case, more room below floating buttons, clearer scenario list in the IP profile.

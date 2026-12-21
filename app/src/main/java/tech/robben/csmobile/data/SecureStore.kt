@@ -36,7 +36,13 @@ data class LapiProfile(
     /** "machine @ host", used where the name alone could be ambiguous. */
     val host: String get() = url.substringAfter("://").substringBefore('/')
 
+    /** Profile with made-up data, see [DemoBackend]. */
+    val isDemo: Boolean get() = url.startsWith(DEMO_URL)
+
     companion object {
+        const val DEMO_URL = "demo://lapi"
+        const val DEMO_METRICS_URL = "demo://metrics"
+
         fun newId(): String = UUID.randomUUID().toString()
 
         /** Default display name: the host without port. */

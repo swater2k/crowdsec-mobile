@@ -55,6 +55,7 @@ class MetricsClient(private val context: Context) {
     }
 
     suspend fun fetch(url: String): MetricsSnapshot {
+        if (url.startsWith("demo:")) return DemoMetrics.snapshot()
         val response = try {
             client.get(url) { header(HttpHeaders.UserAgent, "lapi-mobile/" + BuildConfig.VERSION_NAME) }
         } catch (e: CancellationException) {
