@@ -2,7 +2,7 @@ LAPI Mobile ist eine inoffizielle Android-App für selbst betriebene CrowdSec-In
 
 <b>Funktionen</b>
 <ul>
-<li>Dashboard für 24 Stunden, 7 oder 30 Tage: Alerts, aktive Sperren, Top-Szenarien, Länder, Quellen und Netze</li>
+<li>Dashboard für 24 Stunden, 7 oder 30 Tage: Alerts, aktive Sperren, Verlauf als Diagramm, Top-Szenarien, Länder, Quellen und Netze – alles antippbar</li>
 <li>Alerts durchsuchen und im Detail ansehen</li>
 <li>Sperren anzeigen, anlegen und aufheben (Ban oder Captcha für IP oder Bereich)</li>
 <li>Allowlist-Prüfung vor dem Sperren; Sperren gesammelt nach IP, Bereich oder Szenario aufheben</li>

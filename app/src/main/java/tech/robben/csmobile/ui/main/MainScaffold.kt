@@ -42,6 +42,7 @@ import tech.robben.csmobile.ui.manage.AllowlistsScreen
 import tech.robben.csmobile.ui.manage.ComponentsScreen
 import tech.robben.csmobile.ui.manage.ManageScreen
 import tech.robben.csmobile.ui.alerts.AlertDetailScreen
+import tech.robben.csmobile.ui.alerts.AlertFilter
 import tech.robben.csmobile.ui.alerts.AlertsScreen
 import tech.robben.csmobile.ui.dashboard.DashboardScreen
 import tech.robben.csmobile.ui.decisions.DecisionsScreen
@@ -59,6 +60,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object AllowlistsRoute
 @Serializable data object ComponentsRoute
 @Serializable data class IpProfileRoute(val value: String)
+/** Alerts with one exact scenario, country or AS, opened from the dashboard. */
+@Serializable data class FilteredAlertsRoute(val kind: String, val value: String)
 
 private class TopLevel(
     @StringRes val label: Int,
@@ -137,10 +140,20 @@ fun MainScaffold(
                     onSwitchProfile = { id -> scope.launch { container.profiles.setActive(id) } },
                     onManageProfiles = { nav.navigate(ProfilesRoute) { launchSingleTop = true } },
                     onOpenSettings = { nav.navigate(SettingsRoute) { launchSingleTop = true } },
+                    onOpenIp = { nav.navigate(IpProfileRoute(it)) },
+                    onOpenFiltered = { nav.navigate(FilteredAlertsRoute(it.kind.name, it.value)) },
                 )
             }
             composable<AlertsRoute> {
                 AlertsScreen(backend) { alert -> nav.navigate(AlertDetailRoute(alert.id)) }
+            }
+            composable<FilteredAlertsRoute> { entry ->
+                val route = entry.toRoute<FilteredAlertsRoute>()
+                AlertsScreen(
+                    backend = backend,
+                    filter = AlertFilter(AlertFilter.Kind.valueOf(route.kind), route.value),
+                    onBack = { nav.popBackStack() },
+                ) { alert -> nav.navigate(AlertDetailRoute(alert.id)) }
             }
             composable<AlertDetailRoute> { entry ->
                 AlertDetailScreen(

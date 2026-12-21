@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +46,21 @@ import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.relativeTime
 import tech.robben.csmobile.ui.shortScenario
 
-class AlertsViewModel(private val backend: CrowdSecBackend) : PagedListViewModel<LapiAlert>() {
+/** Exact filter from a dashboard entry; unlike the free search, "US" does not match "http-bad-user-agent". */
+data class AlertFilter(val kind: Kind, val value: String) {
+    enum class Kind { SCENARIO, COUNTRY, AS }
+
+    fun matches(a: LapiAlert): Boolean = when (kind) {
+        Kind.SCENARIO -> a.scenario == value
+        Kind.COUNTRY -> a.source?.cn.equals(value, ignoreCase = true)
+        Kind.AS -> a.source?.asName == value
+    }
+}
+
+class AlertsViewModel(
+    private val backend: CrowdSecBackend,
+    val filter: AlertFilter? = null,
+) : PagedListViewModel<LapiAlert>() {
 
     override val pageSize = 50
 
@@ -67,9 +85,10 @@ class AlertsViewModel(private val backend: CrowdSecBackend) : PagedListViewModel
 
     val visibleItems: List<LapiAlert>
         get() {
+            val base = filter?.let { f -> items.filter(f::matches) } ?: items
             val f = localFilter.lowercase()
-            if (f.isEmpty()) return items
-            return items.filter { a ->
+            if (f.isEmpty()) return base
+            return base.filter { a ->
                 listOfNotNull(a.scenario, a.source?.cn, a.source?.asName, a.source?.display, a.machineId)
                     .any { it.lowercase().contains(f) }
             }
@@ -83,11 +102,51 @@ class AlertsViewModel(private val backend: CrowdSecBackend) : PagedListViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AlertsScreen(backend: CrowdSecBackend, onOpen: (LapiAlert) -> Unit) {
-    val vm: AlertsViewModel = viewModel { AlertsViewModel(backend) }
+fun AlertsScreen(
+    backend: CrowdSecBackend,
+    filter: AlertFilter? = null,
+    onBack: (() -> Unit)? = null,
+    onOpen: (LapiAlert) -> Unit,
+) {
+    val vm: AlertsViewModel = viewModel(key = filter?.let { "alerts:${it.kind}:${it.value}" }) {
+        AlertsViewModel(backend, filter)
+    }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(stringResource(R.string.alerts_title)) })
+        TopAppBar(
+            title = {
+                if (filter == null) {
+                    Text(stringResource(R.string.alerts_title))
+                } else {
+                    val shown = when (filter.kind) {
+                        AlertFilter.Kind.SCENARIO -> shortScenario(filter.value)
+                        AlertFilter.Kind.COUNTRY -> "${countryFlag(filter.value)} ${filter.value}".trim()
+                        AlertFilter.Kind.AS -> filter.value
+                    }
+                    val label = when (filter.kind) {
+                        AlertFilter.Kind.SCENARIO -> R.string.alerts_filter_scenario
+                        AlertFilter.Kind.COUNTRY -> R.string.alerts_filter_country
+                        AlertFilter.Kind.AS -> R.string.alerts_filter_as
+                    }
+                    Text(stringResource(label, shown), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                }
+            },
+        )
+        if (filter != null) {
+            Text(
+                stringResource(R.string.alerts_filter_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         SearchField(
             value = vm.query,
             onValueChange = { vm.query = it },
@@ -105,7 +164,13 @@ fun AlertsScreen(backend: CrowdSecBackend, onOpen: (LapiAlert) -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (visible.isEmpty() && !vm.hasMore) {
-                    EmptyState(if (vm.items.isEmpty()) stringResource(R.string.alerts_empty) else stringResource(R.string.alerts_no_match, vm.localFilter))
+                    EmptyState(
+                        when {
+                            vm.items.isEmpty() -> stringResource(R.string.alerts_empty)
+                            vm.localFilter.isNotEmpty() -> stringResource(R.string.alerts_no_match, vm.localFilter)
+                            else -> stringResource(R.string.alerts_filter_empty)
+                        },
+                    )
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(visible, key = vm::keyOf) { alert ->

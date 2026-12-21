@@ -328,6 +328,17 @@
     <string name="login_demo">Try with demo data</string>
     <string name="login_demo_hint">Adds a profile with made-up alerts and decisions – no LAPI needed. Remove it later under Manage profiles.</string>
     <string name="demo_profile_name">Demo</string>
+    <string name="chart_title_hourly">Alerts per hour</string>
+    <string name="chart_title_daily">Alerts per day</string>
+    <string name="chart_peak">Busiest: %1$s with %2$s – tap a bar for details</string>
+    <string name="chart_none">No alerts in this period.</string>
+    <string name="chart_max">max. %d</string>
+    <string name="chart_description">Bar chart: %1$d alerts in the last %2$s</string>
+    <string name="alerts_filter_scenario">Scenario: %s</string>
+    <string name="alerts_filter_country">Country: %s</string>
+    <string name="alerts_filter_as">Network: %s</string>
+    <string name="alerts_filter_note">All matching alerts, newest first – not only those of the dashboard period.</string>
+    <string name="alerts_filter_empty">No matching alerts.</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d new decision</item>
         <item quantity="other">%d new decisions</item>
@@ -343,5 +354,9 @@
     <plurals name="bulk_done">
         <item quantity="one">%d decision removed</item>
         <item quantity="other">%d decisions removed</item>
+    </plurals>
+    <plurals name="chart_alerts">
+        <item quantity="one">%d alert</item>
+        <item quantity="other">%d alerts</item>
     </plurals>
 </resources>

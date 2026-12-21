@@ -13,7 +13,7 @@ Screenshots show the built-in demo mode: all addresses are from documentation ra
 
 ## Features
 
-- Dashboard for the last 24 hours, 7 days or 30 days: alert count, active decisions, and top scenarios, countries, sources and networks
+- Dashboard for the last 24 hours, 7 days or 30 days: alert count, active decisions, a chart of alerts per hour or day, and top scenarios, countries, sources and networks – tap an entry to see its alerts or the IP profile
 - Alerts, newest first, with paging and a detail view including the alert's metadata
 - Search: IPs and CIDR ranges are filtered by the LAPI; scenario, country or AS are filtered in the app
 - Active decisions from your own agents and manual bans, with a "manual only" filter

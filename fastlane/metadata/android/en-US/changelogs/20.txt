@@ -1,0 +1,1 @@
+Dashboard: chart of alerts per hour or day; tap a scenario, country, source or network to see its alerts or IP profile.

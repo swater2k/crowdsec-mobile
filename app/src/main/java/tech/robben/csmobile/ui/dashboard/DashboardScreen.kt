@@ -49,6 +49,8 @@ import tech.robben.csmobile.data.StatsWindow
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.Load
+import tech.robben.csmobile.ui.common.looksLikeIpOrRange
+import tech.robben.csmobile.ui.alerts.AlertFilter
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.shortScenario
 import kotlinx.coroutines.Job
@@ -97,6 +99,8 @@ fun DashboardScreen(
     onSwitchProfile: (String) -> Unit,
     onManageProfiles: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenIp: (String) -> Unit,
+    onOpenFiltered: (AlertFilter) -> Unit,
 ) {
     val vm: DashboardViewModel = viewModel { DashboardViewModel(backend) }
     var switcherOpen by remember { mutableStateOf(false) }
@@ -165,14 +169,18 @@ fun DashboardScreen(
                 onRefresh = { vm.load(pullToRefresh = true) },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                DashboardContent(s.value)
+                DashboardContent(s.value, onOpenIp, onOpenFiltered)
             }
         }
     }
 }
 
 @Composable
-private fun DashboardContent(stats: DashboardStats) {
+private fun DashboardContent(
+    stats: DashboardStats,
+    onOpenIp: (String) -> Unit,
+    onOpenFiltered: (AlertFilter) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -203,10 +211,28 @@ private fun DashboardContent(stats: DashboardStats) {
                 )
             }
         }
-        item { TopList(stringResource(R.string.top_scenarios), stats.topScenarios) { shortScenario(it.label) } }
-        item { TopList(stringResource(R.string.top_countries), stats.topCountries) { "${countryFlag(it.extra)} ${it.label}".trim() } }
-        item { TopList(stringResource(R.string.top_sources), stats.topSources) { it.label } }
-        item { TopList(stringResource(R.string.top_networks), stats.topAs) { it.label } }
+        item { TimelineChart(stats.window, stats.timeline) }
+        // Each entry opens its alerts (exact filter) or, for sources, the IP profile.
+        item {
+            TopList(stringResource(R.string.top_scenarios), stats.topScenarios, { shortScenario(it.label) }) {
+                onOpenFiltered(AlertFilter(AlertFilter.Kind.SCENARIO, it.label))
+            }
+        }
+        item {
+            TopList(stringResource(R.string.top_countries), stats.topCountries, { "${countryFlag(it.extra)} ${it.label}".trim() }) {
+                onOpenFiltered(AlertFilter(AlertFilter.Kind.COUNTRY, it.label))
+            }
+        }
+        item {
+            TopList(stringResource(R.string.top_sources), stats.topSources, { it.label }) {
+                if (looksLikeIpOrRange(it.label)) onOpenIp(it.label)
+            }
+        }
+        item {
+            TopList(stringResource(R.string.top_networks), stats.topAs, { it.label }) {
+                onOpenFiltered(AlertFilter(AlertFilter.Kind.AS, it.label))
+            }
+        }
         item {
             Text(
                 stringResource(R.string.dashboard_no_capi),
@@ -229,13 +255,24 @@ private fun StatCard(label: String, value: String, hint: String?, modifier: Modi
 }
 
 @Composable
-private fun TopList(title: String, items: List<Count>, label: (Count) -> String) {
+private fun TopList(title: String, items: List<Count>, label: (Count) -> String, onClick: (Count) -> Unit) {
     if (items.isEmpty()) return
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(vertical = 10.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
             items.forEach { item ->
-                Row(Modifier.fillMaxWidth()) {
+                // Whole row tappable, with enough height for a finger.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onClick(item) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         label(item),
                         maxLines = 1,

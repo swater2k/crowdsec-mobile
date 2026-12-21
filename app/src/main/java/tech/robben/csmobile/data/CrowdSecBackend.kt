@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import tech.robben.csmobile.R
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * Everything the UI needs from a CrowdSec installation.
@@ -76,6 +78,9 @@ enum class StatsWindow(@StringRes val labelRes: Int, val lapiDuration: String, v
 
 data class Count(val label: String, val count: Int, val extra: String? = null)
 
+/** One bar of the dashboard chart: alerts from [start] for one hour (24 h window) or one day. */
+data class TimeBucket(val start: Instant, val count: Int)
+
 data class DashboardStats(
     val window: StatsWindow,
     val alerts: Int,
@@ -85,6 +90,8 @@ data class DashboardStats(
     val topCountries: List<Count>,
     val topSources: List<Count>,
     val topAs: List<Count>,
+    /** Alerts per hour (24 h) or per local day (7 and 30 days), oldest first. */
+    val timeline: List<TimeBucket> = emptyList(),
     /** True when the alert query hit its limit, so the numbers are a lower bound. */
     val truncated: Boolean,
     val generatedAt: Instant = Instant.now(),
@@ -108,6 +115,8 @@ object StatsCalculator {
         active: List<ActiveDecision>,
         truncated: Boolean,
         top: Int = 5,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): DashboardStats {
         fun <K> topBy(selector: (LapiAlert) -> K?, label: (K) -> String, extra: (K) -> String? = { null }) =
             alerts.mapNotNull(selector)
@@ -127,7 +136,31 @@ object StatsCalculator {
             topCountries = topBy({ it.source?.cn?.takeIf(String::isNotBlank) }, { it }, { it }),
             topSources = topBy({ it.source?.display }, { it }),
             topAs = topBy({ it.source?.asName?.takeIf(String::isNotBlank) }, { it }),
+            timeline = timeline(window, alerts, now, zone),
             truncated = truncated,
         )
+    }
+
+    /** Buckets aligned to full local hours or days, ending with the current one. */
+    fun timeline(window: StatsWindow, alerts: List<LapiAlert>, now: Instant, zone: ZoneId): List<TimeBucket> {
+        val hourly = window == StatsWindow.DAY
+        val count = when (window) {
+            StatsWindow.DAY -> 24
+            StatsWindow.WEEK -> 7
+            StatsWindow.MONTH -> 30
+        }
+        val local = now.atZone(zone)
+        val current = if (hourly) local.truncatedTo(ChronoUnit.HOURS) else local.toLocalDate().atStartOfDay(zone)
+        val starts = (count - 1 downTo 0).map { i ->
+            (if (hourly) current.minusHours(i.toLong()) else current.minusDays(i.toLong())).toInstant()
+        }
+        val counts = IntArray(count)
+        alerts.forEach { a ->
+            val t = a.createdInstant ?: return@forEach
+            // Last bucket whose start is not after the alert.
+            val idx = starts.indexOfLast { !it.isAfter(t) }
+            if (idx >= 0) counts[idx]++
+        }
+        return starts.mapIndexed { i, s -> TimeBucket(s, counts[i]) }
     }
 }

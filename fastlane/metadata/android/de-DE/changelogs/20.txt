@@ -1,0 +1,1 @@
+Dashboard: Diagramm der Alerts pro Stunde oder Tag; Szenario, Land, Quelle oder Netz antippen zeigt die passenden Alerts bzw. den IP-Steckbrief.

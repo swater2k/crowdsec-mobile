@@ -326,6 +326,17 @@
     <string name="login_demo">Mit Beispieldaten ausprobieren</string>
     <string name="login_demo_hint">Legt ein Profil mit erfundenen Alerts und Sperren an – ohne LAPI. Entfernen kannst du es später unter Profile verwalten.</string>
     <string name="demo_profile_name">Demo</string>
+    <string name="chart_title_hourly">Alerts pro Stunde</string>
+    <string name="chart_title_daily">Alerts pro Tag</string>
+    <string name="chart_peak">Am meisten: %1$s mit %2$s – Balken antippen für Details</string>
+    <string name="chart_none">Keine Alerts in diesem Zeitraum.</string>
+    <string name="chart_max">max. %d</string>
+    <string name="chart_description">Balkendiagramm: %1$d Alerts in den letzten %2$s</string>
+    <string name="alerts_filter_scenario">Szenario: %s</string>
+    <string name="alerts_filter_country">Land: %s</string>
+    <string name="alerts_filter_as">Netz: %s</string>
+    <string name="alerts_filter_note">Alle passenden Alerts, neueste zuerst – nicht nur aus dem Zeitraum des Dashboards.</string>
+    <string name="alerts_filter_empty">Keine passenden Alerts.</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d neue Sperre</item>
         <item quantity="other">%d neue Sperren</item>
@@ -341,5 +352,9 @@
     <plurals name="bulk_done">
         <item quantity="one">%d Sperre aufgehoben</item>
         <item quantity="other">%d Sperren aufgehoben</item>
+    </plurals>
+    <plurals name="chart_alerts">
+        <item quantity="one">%d Alert</item>
+        <item quantity="other">%d Alerts</item>
     </plurals>
 </resources>
