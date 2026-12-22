@@ -1,0 +1,1 @@
+Quiet hours: notifications arrive silently at night, own-IP alarm stays loud. Extend a decision to 4 h, 24 h, 7 or 30 days.

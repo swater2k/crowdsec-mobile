@@ -1,5 +1,6 @@
 package tech.robben.csmobile.ui.settings
 
+import androidx.annotation.StringRes
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -272,6 +273,31 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
             HorizontalDivider()
 
+            SwitchRow(
+                title = stringResource(R.string.settings_quiet),
+                description = stringResource(R.string.settings_quiet_desc),
+                checked = s.quietHours,
+                onChange = { on -> vm.update { it.copy(quietHours = on) } },
+            )
+            if (s.quietHours) {
+                HourSlider(s.quietStart, R.string.settings_quiet_from) { hour -> vm.update { it.copy(quietStart = hour) } }
+                HourSlider(s.quietEnd, R.string.settings_quiet_until) { hour -> vm.update { it.copy(quietEnd = hour) } }
+                if (s.quietStart == s.quietEnd) {
+                    Text(
+                        stringResource(R.string.settings_quiet_same),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                SwitchRow(
+                    title = stringResource(R.string.settings_quiet_important),
+                    description = stringResource(R.string.settings_quiet_important_desc),
+                    checked = s.quietKeepImportant,
+                    onChange = { on -> vm.update { it.copy(quietKeepImportant = on) } },
+                )
+            }
+            HorizontalDivider()
+
             if (s.pollingNeeded) {
                 Text(stringResource(R.string.settings_interval), style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -526,10 +552,10 @@ private fun PatternsField(patterns: List<String>, onSave: (List<String>) -> Unit
 }
 
 @Composable
-private fun HourSlider(hour: Int, onChange: (Int) -> Unit) {
+private fun HourSlider(hour: Int, @StringRes label: Int = R.string.settings_daily_at, onChange: (Int) -> Unit) {
     var value by remember(hour) { mutableFloatStateOf(hour.toFloat()) }
     Column {
-        Text(stringResource(R.string.settings_daily_at, value.roundToInt()), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(label, value.roundToInt()), style = MaterialTheme.typography.bodyMedium)
         Slider(
             value = value,
             onValueChange = { value = it },

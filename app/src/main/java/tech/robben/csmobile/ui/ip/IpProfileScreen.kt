@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -83,6 +84,7 @@ import tech.robben.csmobile.data.LapiSource
 import tech.robben.csmobile.data.ctiBlockReason
 import tech.robben.csmobile.ui.absoluteTime
 import tech.robben.csmobile.ui.common.BanDialog
+import tech.robben.csmobile.ui.common.ExtendDialog
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.LabeledValue
@@ -262,6 +264,7 @@ fun IpProfileScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var showBan by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingUnban?>(null) }
+    var pendingExtend by remember { mutableStateOf<ActiveDecision?>(null) }
     val single = IpRange.parse(value)?.isSingle == true
     val showWeb = single && vm.ctiBlocked != CtiRepository.Blocked.NOT_PUBLIC
 
@@ -325,6 +328,7 @@ fun IpProfileScreen(
                 vm = vm,
                 profile = s.value,
                 onUnbanOne = { pending = PendingUnban.One(it) },
+                onExtend = { pendingExtend = it },
                 onUnbanAll = { pending = PendingUnban.All },
                 onOpenAlert = onOpenAlert,
                 modifier = Modifier.padding(padding),
@@ -365,6 +369,19 @@ fun IpProfileScreen(
         )
     }
 
+    pendingExtend?.let { item ->
+        ExtendDialog(
+            backend = backend,
+            item = item,
+            onDismiss = { pendingExtend = null },
+            onDone = { message ->
+                pendingExtend = null
+                vm.load(pull = true)
+                scope.launch { snackbar.showSnackbar(message) }
+            },
+        )
+    }
+
     if (showBan) {
         BanDialog(
             backend = backend,
@@ -385,6 +402,7 @@ private fun ProfileContent(
     vm: IpProfileViewModel,
     profile: IpProfile,
     onUnbanOne: (ActiveDecision) -> Unit,
+    onExtend: (ActiveDecision) -> Unit,
     onUnbanAll: () -> Unit,
     onOpenAlert: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -462,7 +480,7 @@ private fun ProfileContent(
         if (profile.active.isNotEmpty()) {
             Text(stringResource(R.string.ip_active_title, profile.active.size), style = MaterialTheme.typography.titleMedium)
             profile.active.forEach { item ->
-                ActiveLine(item, onDelete = { onUnbanOne(item) })
+                ActiveLine(item, onExtend = { onExtend(item) }, onDelete = { onUnbanOne(item) })
             }
             OutlinedButton(onClick = onUnbanAll, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.ip_unban_all))
@@ -506,7 +524,7 @@ private fun ProfileContent(
 }
 
 @Composable
-private fun ActiveLine(item: ActiveDecision, onDelete: () -> Unit) {
+private fun ActiveLine(item: ActiveDecision, onExtend: () -> Unit, onDelete: () -> Unit) {
     val d = item.decision
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -525,6 +543,9 @@ private fun ActiveLine(item: ActiveDecision, onDelete: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        IconButton(onClick = onExtend) {
+            Icon(Icons.Filled.DateRange, contentDescription = stringResource(R.string.extend_cd))
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.decisions_remove_cd))

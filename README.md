@@ -21,6 +21,7 @@ Screenshots show the built-in demo mode: all addresses are from documentation ra
 - Remove decisions
 - Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
 - Unban by filter: all decisions for an IP/range or an exact scenario at once
+- Extend a decision to 4 hours, 24 hours, 7 or 30 days from now
 - Manage tab: view allowlists (read-only), activity of machines and bouncers (from the LAPI metrics)
 - Delete alerts (single or all for an IP) – only from IPs listed in the LAPI's `trusted_ips`
 - IP profile: everything your LAPI knows about an IP on one page, optionally enriched by the CrowdSec CTI
@@ -103,7 +104,7 @@ Add further LAPIs under **Dashboard → profile name → Manage profiles**. Each
 
 Tap an active decision, use **IP profile** in an alert, or **Manage → Look up IP**. The page shows:
 
-- whether the IP is banned (with Unban per decision or all at once), allowlisted or one of your protected IPs
+- whether the IP is banned (with Extend and Unban per decision, or Unban all at once), allowlisted or one of your protected IPs
 - country, AS and network from the alerts, number of alerts, first and last alert, top scenarios
 - the alert history, each entry opens the alert
 - the menu copies the IP or opens its page in the CrowdSec CTI web app (no key needed)
@@ -128,6 +129,8 @@ The LAPI cannot push to phones, so the app checks in the background every 15, 30
 | LAPI not reachable | After 3 failed checks in a row, and again when it works |
 | Protect own IPs | As soon as a decision hits one of your protected IPs or ranges, once per decision, with an **Unban** button |
 | Daily summary | Alerts, active decisions and top scenarios of the last 24 hours, at a time you choose |
+
+**Quiet hours** (e.g. 22:00–07:00): notifications still arrive but without sound, vibration or pop-up. The alarm for your protected IPs always stays loud; important scenarios can stay loud too.
 
 Bans placed from the app itself are not reported back. If the LAPI uses a private address, the app skips checks on mobile data without VPN instead of reporting the LAPI as down.
 

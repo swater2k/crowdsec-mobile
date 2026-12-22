@@ -1,0 +1,1 @@
+Ruhezeiten: nachts kommen Benachrichtigungen lautlos, der Alarm für eigene IPs bleibt laut. Sperren auf 4 Std., 24 Std., 7 oder 30 Tage verlängern.

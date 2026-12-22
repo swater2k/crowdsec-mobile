@@ -30,6 +30,7 @@ import java.net.URI
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -76,6 +77,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         val state = store.state(profile.id)
         val now = Instant.now()
+        val quiet = settings.isQuiet(LocalTime.now().hour)
 
         try {
             val lastCheck = if (state.lastSuccessMillis > 0) Instant.ofEpochMilli(state.lastSuccessMillis) else now.minus(Duration.ofHours(1))
@@ -97,14 +99,14 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     .sortedBy { it.id }
 
                 val important = if (settings.importantScenarios) fresh.filter { settings.isImportant(it.scenario) } else emptyList()
-                important.forEach { Notifier.important(applicationContext, it, origin) }
+                important.forEach { Notifier.important(applicationContext, it, origin, silent = quiet && !settings.quietKeepImportant) }
 
                 if (settings.newDecisions) {
                     val importantIds = important.map { it.id }.toSet()
                     val withDecisions = fresh.filter { alert ->
                         alert.id !in importantIds && alert.allDecisions.any { !it.isFromCommunityLists }
                     }
-                    Notifier.newDecisions(applicationContext, withDecisions, origin)
+                    Notifier.newDecisions(applicationContext, withDecisions, origin, silent = quiet)
                 }
                 lastSeen = maxOf(lastSeen, fresh.maxOfOrNull { it.id } ?: lastSeen)
                 outcome = str(R.string.outcome_ok, fresh.size, important.size)
@@ -112,16 +114,17 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
             val ownIpHits = if (settings.protectOwnIps) checkProtectedIps(profile, lapi, origin, settings) else 0
 
-            if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext, origin)
+            if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext, origin, silent = quiet)
             store.saveState(profile.id, PollState(lastSeen, now.toEpochMilli(), consecutiveFailures = 0, unreachableNotified = false))
-            return if (ownIpHits > 0) outcome + " · " + str(R.string.outcome_own_ip, ownIpHits) else outcome
+            val withOwnIp = if (ownIpHits > 0) outcome + " · " + str(R.string.outcome_own_ip, ownIpHits) else outcome
+            return if (quiet) withOwnIp + " · " + str(R.string.outcome_quiet) else withOwnIp
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val failures = state.consecutiveFailures + 1
             var notified = state.unreachableNotified
             if (settings.unreachable && !notified && failures >= FAILURES_BEFORE_ALERT) {
-                Notifier.unreachable(applicationContext, failures, e.message, origin)
+                Notifier.unreachable(applicationContext, failures, e.message, origin, silent = quiet)
                 notified = true
             }
             store.saveState(profile.id, state.copy(consecutiveFailures = failures, unreachableNotified = notified))

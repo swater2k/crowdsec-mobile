@@ -42,6 +42,18 @@ interface CrowdSecBackend {
     suspend fun deleteDecision(id: Long)
 
     /**
+     * Gives a decision a new duration from now. The LAPI cannot change a decision, so a new one
+     * (same value, type and reason) is added first and the old one removed afterwards –
+     * the value is never unprotected in between. The new one counts as a manual decision.
+     */
+    suspend fun extendDecision(item: ActiveDecision, duration: String) {
+        val d = item.decision
+        val value = d.value ?: throw BackendException("Decision ${d.id} has no value")
+        addDecision(value, duration, d.type ?: "ban", d.scenario ?: item.alert.scenario.orEmpty())
+        deleteDecision(d.id)
+    }
+
+    /**
      * Expires all active decisions for an IP/range (including decisions on ranges that
      * contain it) or for an exact scenario name. Community blocklist entries included.
      * @return number of decisions removed

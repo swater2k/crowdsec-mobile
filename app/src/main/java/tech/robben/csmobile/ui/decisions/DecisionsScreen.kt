@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -57,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import tech.robben.csmobile.data.ActiveDecision
 import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.ui.common.BanDialog
+import tech.robben.csmobile.ui.common.ExtendDialog
 import tech.robben.csmobile.ui.common.rememberProtectedIps
 import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.common.CenteredProgress
@@ -144,6 +146,7 @@ fun DecisionsScreen(backend: CrowdSecBackend, onOpenIp: (String) -> Unit) {
     var showBulk by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<ActiveDecision?>(null) }
+    var pendingExtend by remember { mutableStateOf<ActiveDecision?>(null) }
     val context = LocalContext.current
 
     Scaffold(
@@ -208,6 +211,7 @@ fun DecisionsScreen(backend: CrowdSecBackend, onOpenIp: (String) -> Unit) {
                                     item,
                                     ownIps?.matches(item.decision.value) == true,
                                     onOpen = item.decision.value?.takeIf(::looksLikeIpOrRange)?.let { v -> { onOpenIp(v) } },
+                                    onExtend = { pendingExtend = item },
                                     onDelete = { pendingDelete = item },
                                 )
                                 HorizontalDivider()
@@ -238,6 +242,19 @@ fun DecisionsScreen(backend: CrowdSecBackend, onOpenIp: (String) -> Unit) {
             onDismiss = { showBan = false },
             onDone = { message ->
                 showBan = false
+                vm.reload()
+                scope.launch { snackbar.showSnackbar(message) }
+            },
+        )
+    }
+
+    pendingExtend?.let { item ->
+        ExtendDialog(
+            backend = backend,
+            item = item,
+            onDismiss = { pendingExtend = null },
+            onDone = { message ->
+                pendingExtend = null
                 vm.reload()
                 scope.launch { snackbar.showSnackbar(message) }
             },
@@ -279,7 +296,13 @@ fun DecisionsScreen(backend: CrowdSecBackend, onOpenIp: (String) -> Unit) {
 }
 
 @Composable
-private fun DecisionRow(item: ActiveDecision, isProtected: Boolean, onOpen: (() -> Unit)?, onDelete: () -> Unit) {
+private fun DecisionRow(
+    item: ActiveDecision,
+    isProtected: Boolean,
+    onOpen: (() -> Unit)?,
+    onExtend: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val d = item.decision
     val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) }
     Row(
@@ -324,6 +347,9 @@ private fun DecisionRow(item: ActiveDecision, isProtected: Boolean, onOpen: (() 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        IconButton(onClick = onExtend) {
+            Icon(Icons.Filled.DateRange, contentDescription = stringResource(R.string.extend_cd))
         }
         IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.decisions_remove_cd))

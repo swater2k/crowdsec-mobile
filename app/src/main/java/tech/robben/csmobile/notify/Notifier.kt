@@ -64,7 +64,7 @@ object Notifier {
 
     // --- Individual notifications ------------------------------------------------------------
 
-    fun important(context: Context, alert: LapiAlert, origin: Origin) {
+    fun important(context: Context, alert: LapiAlert, origin: Origin, silent: Boolean = false) {
         val notificationId = idFor(origin, alert.id)
         val source = alert.source
         val target = listOfNotNull(
@@ -91,6 +91,7 @@ object Notifier {
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setSubText(origin.label)
             .setContentIntent(openApp(context, notificationId, origin) { putExtra(EXTRA_ALERT_ID, alert.id) })
+            .setSilent(silent)
 
         if (active.isNotEmpty() && origin.allowUnban) {
             builder.addAction(
@@ -142,7 +143,7 @@ object Notifier {
         post(context, notificationId, builder)
     }
 
-    fun newDecisions(context: Context, alerts: List<LapiAlert>, origin: Origin) {
+    fun newDecisions(context: Context, alerts: List<LapiAlert>, origin: Origin, silent: Boolean = false) {
         if (alerts.isEmpty()) return
         val count = alerts.size
         val lines = alerts.take(6).map {
@@ -163,6 +164,7 @@ object Notifier {
             .setGroup(GROUP_DECISIONS)
             .setSubText(origin.label)
             .setContentIntent(openApp(context, notificationId, origin) { putExtra(EXTRA_OPEN_DECISIONS, true) })
+            .setSilent(silent)
         post(context, notificationId, builder)
     }
 
@@ -193,7 +195,7 @@ object Notifier {
         post(context, notificationId, builder)
     }
 
-    fun unreachable(context: Context, failures: Int, reason: String?, origin: Origin) {
+    fun unreachable(context: Context, failures: Int, reason: String?, origin: Origin, silent: Boolean = false) {
         val notificationId = perProfileId(ID_CONNECTION, origin)
         val builder = base(context, CHANNEL_CONNECTION)
             .setContentTitle(context.getString(R.string.notif_unreachable_title))
@@ -204,17 +206,19 @@ object Notifier {
                 )
             )
             .setOnlyAlertOnce(true)
+            .setSilent(silent)
             .setSubText(origin.label)
             .setContentIntent(openApp(context, notificationId, origin) {})
         post(context, notificationId, builder)
     }
 
-    fun reachableAgain(context: Context, origin: Origin) {
+    fun reachableAgain(context: Context, origin: Origin, silent: Boolean = false) {
         val notificationId = perProfileId(ID_CONNECTION, origin)
         val builder = base(context, CHANNEL_CONNECTION)
             .setContentTitle(context.getString(R.string.notif_reachable_title))
             .setContentText(context.getString(R.string.notif_reachable_text))
             .setTimeoutAfter(6 * 60 * 60 * 1000L)
+            .setSilent(silent)
             .setSubText(origin.label)
             .setContentIntent(openApp(context, notificationId, origin) {})
         post(context, notificationId, builder)

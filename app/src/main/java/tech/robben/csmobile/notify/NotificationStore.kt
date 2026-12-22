@@ -31,7 +31,20 @@ data class NotificationSettings(
     /** Alarm when one of [protectedIps] (own IPs, family, office …) gets a decision. */
     val protectOwnIps: Boolean = false,
     val protectedIps: List<String> = emptyList(),
+    /** Between [quietStart] and [quietEnd] (local hours) notifications arrive without sound or pop-up. */
+    val quietHours: Boolean = false,
+    val quietStart: Int = 22,
+    val quietEnd: Int = 7,
+    /** Important scenarios keep their sound during quiet hours. The own-IP alarm always does. */
+    val quietKeepImportant: Boolean = true,
 ) {
+    /** True when [hour] (0–23) lies in the quiet window; the window may span midnight. */
+    fun isQuiet(hour: Int): Boolean {
+        if (!quietHours || quietStart == quietEnd) return false
+        return if (quietStart < quietEnd) hour in quietStart until quietEnd
+        else hour >= quietStart || hour < quietEnd
+    }
+
     val pollingNeeded: Boolean get() =
         newDecisions || importantScenarios || unreachable || (protectOwnIps && protectedIps.isNotEmpty())
 
@@ -70,6 +83,10 @@ class NotificationStore(private val context: Context) {
         val dailyHour = intPreferencesKey("daily_hour")
         val unreachable = booleanPreferencesKey("unreachable")
         val interval = intPreferencesKey("interval_minutes")
+        val quiet = booleanPreferencesKey("quiet_hours")
+        val quietStart = intPreferencesKey("quiet_start")
+        val quietEnd = intPreferencesKey("quiet_end")
+        val quietImportant = booleanPreferencesKey("quiet_keep_important")
 
         // Poll state is kept per LAPI profile.
         fun lastSeen(profile: String) = longPreferencesKey("last_seen_alert_id:$profile")
@@ -95,6 +112,10 @@ class NotificationStore(private val context: Context) {
             prefs[Keys.interval] = updated.intervalMinutes
             prefs[Keys.protect] = updated.protectOwnIps
             prefs[Keys.protectedIps] = updated.protectedIps.joinToString(",")
+            prefs[Keys.quiet] = updated.quietHours
+            prefs[Keys.quietStart] = updated.quietStart.coerceIn(0, 23)
+            prefs[Keys.quietEnd] = updated.quietEnd.coerceIn(0, 23)
+            prefs[Keys.quietImportant] = updated.quietKeepImportant
             result = updated
         }
         return result
@@ -153,5 +174,9 @@ class NotificationStore(private val context: Context) {
         protectedIps = prefs[Keys.protectedIps]
             ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
             .orEmpty(),
+        quietHours = prefs[Keys.quiet] ?: false,
+        quietStart = prefs[Keys.quietStart] ?: 22,
+        quietEnd = prefs[Keys.quietEnd] ?: 7,
+        quietKeepImportant = prefs[Keys.quietImportant] ?: true,
     )
 }
