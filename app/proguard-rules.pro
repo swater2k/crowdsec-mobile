@@ -1,25 +1,17 @@
-# R8 rules for release builds.
-#
-# Libraries normally ship these as consumer rules. With AGP 9 the WorkManager rule for
-# its Room database did not take effect (crash on start: NoSuchMethodException
-# WorkDatabase_Impl.<init>), so the reflective entry points are kept explicitly here.
+# With AGP 9, the consumer rules of these libraries are not sufficient. Without these rules,
+# the app stops at start: NoSuchMethodException WorkDatabase_Impl.<init>.
 
-# --- Room / WorkManager ----------------------------------------------------------------------
-# Room creates the generated *_Impl database class through its no-arg constructor.
+# Room makes the generated database class with its constructor that has no arguments.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
-# WorkManager instantiates workers by class name.
+
+# WorkManager and Glance make these classes from their names.
 -keep class * extends androidx.work.ListenableWorker {
     <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 -keep class * extends androidx.work.InputMerger { <init>(); }
-
-# --- Glance widgets ------------------------------------------------------------------------------
-# Widget actions are instantiated by class name.
 -keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
 
-# --- kotlinx.serialization ---------------------------------------------------------------------
-# Generated serializers are looked up via the Companion / $$serializer classes
-# (API models and the type-safe navigation routes).
+# kotlinx.serialization finds the generated serializers through these classes.
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault,InnerClasses,Signature
 -keepclassmembers @kotlinx.serialization.Serializable class tech.robben.csmobile.** {
     *** Companion;
@@ -31,6 +23,6 @@
 }
 -keep,includedescriptorclasses class tech.robben.csmobile.**$$serializer { *; }
 
-# --- Ktor / OkHttp: optional dependencies that are not present on Android ----------------------
+# Ktor and OkHttp refer to classes that Android does not have.
 -dontwarn org.slf4j.**
 -dontwarn java.lang.management.**

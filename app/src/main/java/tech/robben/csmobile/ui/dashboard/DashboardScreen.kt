@@ -3,13 +3,13 @@ package tech.robben.csmobile.ui.dashboard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -18,9 +18,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,32 +29,33 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import tech.robben.csmobile.R
 import tech.robben.csmobile.data.Count
 import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.data.DashboardStats
 import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.data.StatsWindow
+import tech.robben.csmobile.ui.alerts.AlertFilter
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.looksLikeIpOrRange
-import tech.robben.csmobile.ui.alerts.AlertFilter
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.shortScenario
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 class DashboardViewModel(private val backend: CrowdSecBackend) : ViewModel() {
     var window by mutableStateOf(StatsWindow.DAY)
@@ -79,7 +80,7 @@ class DashboardViewModel(private val backend: CrowdSecBackend) : ViewModel() {
         job = viewModelScope.launch {
             try {
                 state = Load.Ok(backend.dashboard(window))
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 state = Load.Failed(e.message ?: e.javaClass.simpleName)
@@ -108,7 +109,6 @@ fun DashboardScreen(
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
-                // Tapping the profile name opens the profile switcher.
                 Box {
                     Column(
                         Modifier.clickable { switcherOpen = true },
@@ -212,7 +212,6 @@ private fun DashboardContent(
             }
         }
         item { TimelineChart(stats.window, stats.timeline) }
-        // Each entry opens its alerts (exact filter) or, for sources, the IP profile.
         item {
             TopList(stringResource(R.string.top_scenarios), stats.topScenarios, { shortScenario(it.label) }) {
                 onOpenFiltered(AlertFilter(AlertFilter.Kind.SCENARIO, it.label))
@@ -265,7 +264,6 @@ private fun TopList(title: String, items: List<Count>, label: (Count) -> String,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
             items.forEach { item ->
-                // Whole row tappable, with enough height for a finger.
                 Row(
                     Modifier
                         .fillMaxWidth()

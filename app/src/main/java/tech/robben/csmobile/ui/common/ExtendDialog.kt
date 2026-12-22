@@ -29,7 +29,6 @@ import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.relativeTimeInline
 
-/** LAPI duration and its label. */
 private val EXTEND_OPTIONS = listOf(
     "4h" to R.string.extend_4h,
     "24h" to R.string.extend_24h,
@@ -37,10 +36,6 @@ private val EXTEND_OPTIONS = listOf(
     "720h" to R.string.extend_30d,
 )
 
-/**
- * Sets a new duration (from now) for an active decision. Asks for the app lock first,
- * if it is on for changes.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExtendDialog(
@@ -65,7 +60,7 @@ fun ExtendDialog(
                 Text(
                     listOfNotNull(
                         d.value,
-                        d.until?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) },
+                        d.untilInstant?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) },
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                 )

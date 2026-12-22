@@ -37,7 +37,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,7 +51,6 @@ import tech.robben.csmobile.R
 import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.ui.lock.rememberActionGuard
 
-/** List, switch, edit and remove LAPI profiles. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfilesScreen(container: AppContainer, onAdd: () -> Unit, onBack: () -> Unit) {
@@ -145,7 +143,6 @@ fun ProfilesScreen(container: AppContainer, onAdd: () -> Unit, onBack: () -> Uni
     }
 }
 
-/** Edits name and credentials; new credentials are checked against the LAPI before saving. */
 @Composable
 private fun EditProfileDialog(
     profile: LapiProfile,

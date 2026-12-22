@@ -6,11 +6,8 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 /**
- * Made-up data for screenshots and for trying the app without a LAPI.
- *
- * All addresses come from the documentation ranges (RFC 5737, RFC 3849), so screenshots
- * never show real attackers or the user's network. Changes (ban, unban, delete) live in
- * memory only and are gone after the app restarts.
+ * Sample data for screenshots and for a test without a LAPI. All addresses are from the
+ * documentation ranges (RFC 5737, RFC 3849). Changes are lost when the app stops.
  */
 class DemoBackend : CrowdSecBackend {
 
@@ -83,7 +80,7 @@ class DemoBackend : CrowdSecBackend {
     override suspend fun deleteDecisions(ipOrRange: String?, scenario: String?): Int {
         val target = ipOrRange?.let(IpRange::parse)
         return expire { d ->
-            (target != null && IpRange.parse(d.value)?.overlaps(target) == true) ||
+            (target != null && IpRange.parse(d.value)?.contains(target) == true) ||
                 (scenario != null && d.scenario == scenario)
         }
     }
@@ -119,7 +116,7 @@ class DemoBackend : CrowdSecBackend {
 
     private fun snapshot(): List<LapiAlert> = synchronized(lock) { alerts }
 
-    /** Lets matching active decisions run out now, like the LAPI does on delete. */
+    /** The LAPI does not remove decisions. It sets their end to the current time. */
     private fun expire(predicate: (LapiDecision) -> Boolean): Int {
         val now = Instant.now()
         var count = 0
@@ -164,15 +161,15 @@ class DemoBackend : CrowdSecBackend {
         )
 
         val SCENARIOS = listOf(
-            "crowdsecurity/ssh-bf" to "ssh",
-            "crowdsecurity/ssh-slow-bf" to "ssh",
-            "crowdsecurity/http-probing" to "http",
-            "crowdsecurity/http-sensitive-files" to "http",
-            "crowdsecurity/http-crawl-non_statics" to "http",
-            "crowdsecurity/http-bad-user-agent" to "http",
-            "crowdsecurity/appsec-vpatch" to "appsec",
-            "LePresidente/authelia-bf" to "authelia",
-            "crowdsecurity/http-cve-2021-41773" to "http",
+            "crowdsecurity/ssh-bf",
+            "crowdsecurity/ssh-slow-bf",
+            "crowdsecurity/http-probing",
+            "crowdsecurity/http-sensitive-files",
+            "crowdsecurity/http-crawl-non_statics",
+            "crowdsecurity/http-bad-user-agent",
+            "crowdsecurity/appsec-vpatch",
+            "LePresidente/authelia-bf",
+            "crowdsecurity/http-cve-2021-41773",
         )
 
         val MACHINES = listOf("proxy", "nas", "vps-edge")
@@ -182,38 +179,36 @@ class DemoBackend : CrowdSecBackend {
             LapiAllowlistItem(value = "198.51.100.0/28", description = "Office VPN"),
         )
 
-        /** About a week of alerts, newest first; the last few hours still have active bans. */
         fun generate(now: Instant): List<LapiAlert> {
             val random = Random(42)
             var id = 4000L
             val result = mutableListOf<LapiAlert>()
             var minutesAgo = 6L
             while (minutesAgo < 7 * 24 * 60) {
-                // Busier lately, quieter further back.
                 val attacker = ATTACKERS[if (random.nextInt(3) == 0) random.nextInt(4) else random.nextInt(ATTACKERS.size)]
-                val (scenario, _) = SCENARIOS[random.nextInt(SCENARIOS.size)]
+                val scenario = SCENARIOS[random.nextInt(SCENARIOS.size)]
+                val events = random.nextInt(6, 40)
                 val created = now.minus(Duration.ofMinutes(minutesAgo))
                 val banHours = if (scenario.contains("appsec") || scenario.contains("cve")) 24L else 4L
                 val alertId = ++id
-                val scope = "Ip"
                 result += LapiAlert(
                     id = alertId,
                     machineId = MACHINES[random.nextInt(MACHINES.size)],
                     createdAt = created.toString(),
                     scenario = scenario,
                     scenarioVersion = "0.${random.nextInt(1, 9)}",
-                    message = "Ip ${attacker.ip} performed '$scenario' (${random.nextInt(6, 40)} events over ${random.nextInt(2, 60)}s)",
-                    eventsCount = random.nextInt(6, 40),
+                    message = "Ip ${attacker.ip} performed '$scenario' ($events events over ${random.nextInt(2, 60)}s)",
+                    eventsCount = events,
                     startAt = created.minusSeconds(30).toString(),
                     stopAt = created.toString(),
                     source = LapiSource(
-                        scope = scope, value = attacker.ip, ip = attacker.ip,
+                        scope = "Ip", value = attacker.ip, ip = attacker.ip,
                         range = if (':' in attacker.ip) "2001:db8:4f::/48" else attacker.ip.substringBeforeLast('.') + ".0/24",
                         asNumber = attacker.asNumber, asName = attacker.asName, cn = attacker.cn,
                     ),
                     decisions = listOf(
                         LapiDecision(
-                            id = alertId, origin = "crowdsec", type = "ban", scope = scope, value = attacker.ip,
+                            id = alertId, origin = "crowdsec", type = "ban", scope = "Ip", value = attacker.ip,
                             duration = "${banHours}h", until = created.plus(Duration.ofHours(banHours)).toString(),
                             scenario = scenario,
                         ),
@@ -221,7 +216,6 @@ class DemoBackend : CrowdSecBackend {
                 )
                 minutesAgo += if (minutesAgo < 24 * 60) random.nextLong(15, 75) else random.nextLong(60, 300)
             }
-            // One manual ban, as set from the app or cscli.
             val manual = now.minus(Duration.ofHours(2))
             result += LapiAlert(
                 id = ++id,
@@ -246,7 +240,6 @@ class DemoBackend : CrowdSecBackend {
     }
 }
 
-/** Fake Prometheus counters for the machines & bouncers view of the demo profile. */
 object DemoMetrics {
     fun snapshot(nowMillis: Long = System.currentTimeMillis()): MetricsSnapshot {
         val seconds = nowMillis / 1000 % 1_000_000

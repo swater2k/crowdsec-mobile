@@ -1,0 +1,4 @@
+- Los bloqueos de las alertas muestran el final correcto. Los bloqueos caducados ya no aparecen como activos.
+- La búsqueda de un rango también encuentra las IP que contiene.
+- Si Android ha cerrado la app, el bloqueo de la app vuelve a pedir autenticación.
+- Los avisos de nuevos bloqueos ya no se sustituyen entre perfiles.

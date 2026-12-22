@@ -16,7 +16,6 @@ import java.net.ConnectException
 import java.net.URI
 import java.net.UnknownHostException
 
-/** Requests per machine (agent) since the LAPI started. */
 data class MachineStats(
     val name: String,
     val requests: Long,
@@ -24,11 +23,9 @@ data class MachineStats(
     val alertsPushed: Long,
 )
 
-/** Requests per bouncer since the LAPI started. */
 data class BouncerStats(
     val name: String,
     val requests: Long,
-    /** Decision queries that returned something / nothing. */
     val decisionsOk: Long,
     val decisionsEmpty: Long,
 )
@@ -40,9 +37,8 @@ data class MetricsSnapshot(
 )
 
 /**
- * Reads the LAPI's Prometheus endpoint (default port 6060). The LAPI API itself has no
- * list of machines or bouncers; these counters are the only remote source for them.
- * The endpoint has no authentication – keep it behind your firewall.
+ * Reads the Prometheus endpoint of the LAPI (default port 6060). The LAPI API has no list of
+ * machines or bouncers. The endpoint has no authentication.
  */
 class MetricsClient(private val context: Context) {
 
@@ -89,7 +85,6 @@ class MetricsClient(private val context: Context) {
             return "http://$host:6060/metrics"
         }
 
-        /** Parses the Prometheus text format, keeping only the LAPI request counters. */
         fun parse(text: String, now: Long = System.currentTimeMillis()): MetricsSnapshot {
             val machineRequests = mutableMapOf<String, Long>()
             val machineHeartbeats = mutableMapOf<String, Long>()

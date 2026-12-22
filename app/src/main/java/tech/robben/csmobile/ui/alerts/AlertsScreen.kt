@@ -13,10 +13,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -30,9 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import tech.robben.csmobile.R
 import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.data.LapiAlert
 import tech.robben.csmobile.ui.common.CenteredProgress
@@ -46,7 +46,7 @@ import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.relativeTime
 import tech.robben.csmobile.ui.shortScenario
 
-/** Exact filter from a dashboard entry; unlike the free search, "US" does not match "http-bad-user-agent". */
+/** An exact filter. In the search field, "us" also finds "http-bad-user-agent". */
 data class AlertFilter(val kind: Kind, val value: String) {
     enum class Kind { SCENARIO, COUNTRY, AS }
 
@@ -64,7 +64,7 @@ class AlertsViewModel(
 
     override val pageSize = 50
 
-    /** What the user typed. IPs and ranges are filtered by the LAPI, anything else locally. */
+    /** The LAPI filters IPs and ranges. The app filters all other text. */
     var query by mutableStateOf("")
     private var serverFilter: String? = null
     var localFilter by mutableStateOf("")

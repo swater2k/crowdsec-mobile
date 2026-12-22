@@ -3,6 +3,7 @@ package tech.robben.csmobile.notify
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.annotation.StringRes
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -11,18 +12,16 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.annotation.StringRes
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.R
-import tech.robben.csmobile.data.CrowdSecBackend
+import tech.robben.csmobile.data.ActiveDecision
 import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.data.ProtectedIps
 import tech.robben.csmobile.data.StatsWindow
@@ -34,18 +33,14 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-/**
- * Periodic check for new alerts. The LAPI has no push channel, so the app polls –
- * Android runs periodic work at most every 15 minutes.
- */
+/** The LAPI cannot push alerts. Android starts periodic work at intervals of 15 minutes or more. */
 class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    // Periodic and manual checks must not count the same failure twice or race on the state.
+    // Two checks at the same time must not change the same state.
     override suspend fun doWork(): Result = stateLock.withLock { Result.success(workDataOf(OUTCOME to check())) }
 
     private fun str(@StringRes id: Int, vararg args: Any): String = applicationContext.getString(id, *args)
 
-    /** Checks every profile and returns a short, human readable outcome. */
     private suspend fun check(): String {
         val container = (applicationContext as CsApp).container
         val settings = container.notifications.settings()
@@ -54,10 +49,8 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val profiles = container.profiles.ensureLoaded()
         if (profiles.isEmpty()) return str(R.string.outcome_signed_out)
         val labelled = profiles.size > 1
-        // With the app lock on, unbanning needs the app – no Unban button in notifications.
         val allowUnban = !container.store.lock().any
 
-        // map is inline, so the suspend call is allowed here (joinToString's lambda is not).
         return profiles.map { profile ->
             val origin = Notifier.Origin(profile.id, profile.name.takeIf { labelled }, allowUnban)
             val outcome = checkProfile(profile, origin, settings)
@@ -70,7 +63,7 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val store = container.notifications
         val lapi = container.profiles.backendFor(profile)
 
-        // A LAN/VPN-only LAPI can't be reached from mobile data without VPN: not a failure.
+        // Mobile data without a VPN cannot reach a private address. This is not a failure.
         if (!NetworkCheck.mayReach(applicationContext, profile.url)) {
             return str(R.string.outcome_no_network)
         }
@@ -81,20 +74,24 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         try {
             val lastCheck = if (state.lastSuccessMillis > 0) Instant.ofEpochMilli(state.lastSuccessMillis) else now.minus(Duration.ofHours(1))
-            // Margin for clock skew and alerts that the LAPI stores with a slight delay.
-            val window = Duration.between(lastCheck, now).plusMinutes(5).coerceAtMost(Duration.ofHours(24))
+            // The LAPI filters by the start of the attack. A slow attack can start hours before its alert.
+            val window = Duration.between(lastCheck, now).plusHours(6).coerceAtMost(Duration.ofHours(30))
             val alerts = lapi.recentAlerts(window, limit = 500)
+            // Get all data before the first notification. If a request fails, the next check must not send it again.
+            val ownIps = ProtectedIps(if (settings.protectOwnIps) settings.protectedIps else emptyList())
+            val ownIpHits = if (ownIps.isEmpty) emptyList()
+            else lapi.activeDecisions().filter { ownIps.matches(it.decision.value) }
 
             var lastSeen = state.lastSeenAlertId
             val outcome: String
             if (lastSeen < 0) {
-                // First run: remember where we are instead of reporting history.
+                // The first check must not report old alerts.
                 lastSeen = alerts.maxOfOrNull { it.id } ?: 0
                 outcome = str(R.string.outcome_first)
             } else {
                 val fresh = alerts
                     .filter { it.id > state.lastSeenAlertId }
-                    // Bans placed from this app need no notification.
+                    // Ignore decisions from this app.
                     .filterNot { it.machineId == profile.machineId }
                     .sortedBy { it.id }
 
@@ -112,11 +109,11 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 outcome = str(R.string.outcome_ok, fresh.size, important.size)
             }
 
-            val ownIpHits = if (settings.protectOwnIps) checkProtectedIps(profile, lapi, origin, settings) else 0
+            reportOwnIps(profile, ownIpHits, origin)
 
             if (state.unreachableNotified && settings.unreachable) Notifier.reachableAgain(applicationContext, origin, silent = quiet)
             store.saveState(profile.id, PollState(lastSeen, now.toEpochMilli(), consecutiveFailures = 0, unreachableNotified = false))
-            val withOwnIp = if (ownIpHits > 0) outcome + " · " + str(R.string.outcome_own_ip, ownIpHits) else outcome
+            val withOwnIp = if (ownIpHits.isNotEmpty()) outcome + " · " + str(R.string.outcome_own_ip, ownIpHits.size) else outcome
             return if (quiet) withOwnIp + " · " + str(R.string.outcome_quiet) else withOwnIp
         } catch (e: CancellationException) {
             throw e
@@ -128,31 +125,17 @@ class PollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 notified = true
             }
             store.saveState(profile.id, state.copy(consecutiveFailures = failures, unreachableNotified = notified))
-            // Never retry early – the next period is the retry.
             val counter = if (settings.unreachable) "$failures/$FAILURES_BEFORE_ALERT" else "$failures"
             return str(R.string.outcome_failed, counter, e.message ?: e.javaClass.simpleName)
         }
     }
 
-    /**
-     * Reports active decisions on the user's protected IPs, each decision once.
-     * @return number of currently blocked protected entries
-     */
-    private suspend fun checkProtectedIps(
-        profile: LapiProfile,
-        lapi: CrowdSecBackend,
-        origin: Notifier.Origin,
-        settings: NotificationSettings,
-    ): Int {
-        val ownIps = ProtectedIps(settings.protectedIps)
-        if (ownIps.isEmpty) return 0
+    private suspend fun reportOwnIps(profile: LapiProfile, hits: List<ActiveDecision>, origin: Notifier.Origin) {
         val store = (applicationContext as CsApp).container.notifications
-        val hits = lapi.activeDecisions().filter { ownIps.matches(it.decision.value) }
         val reported = store.reportedOwnIpDecisions(profile.id)
         hits.filter { it.key !in reported }.forEach { Notifier.ownIpBlocked(applicationContext, it, origin) }
-        // Remember only what is still active, so a later new ban is reported again.
+        // If an IP is banned again, the app must report it again.
         store.saveReportedOwnIpDecisions(profile.id, hits.map { it.key }.toSet())
-        return hits.size
     }
 
     companion object {
@@ -180,7 +163,6 @@ class DailySummaryWorker(context: Context, params: WorkerParameters) : Coroutine
                 failed = true
             }
         }
-        // Try again a little later, but give up for today after a few attempts.
         return if (failed && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }
@@ -209,7 +191,7 @@ object NotificationScheduler {
                 .setInitialDelay(millisUntilNext(settings.dailyHour), TimeUnit.MILLISECONDS)
                 .setConstraints(network)
                 .build()
-            // Re-enqueue so a changed hour takes effect.
+            // A new hour is only effective in a new request.
             wm.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, request)
         } else {
             wm.cancelUniqueWork(DAILY)
@@ -217,9 +199,8 @@ object NotificationScheduler {
     }
 
     /**
-     * Starts a check – or joins the one already running, because replacing it would cancel
-     * it before it can count a failure – and suspends until it has finished.
-     * @return the outcome text of the check
+     * If a check is in progress, waits for its result. A replacement cancels the check too early
+     * to count a failure.
      */
     suspend fun checkNow(context: Context): String {
         val wm = WorkManager.getInstance(context)
@@ -245,7 +226,6 @@ object NotificationScheduler {
     }
 }
 
-/** Decides whether a background check makes sense on the current network. */
 object NetworkCheck {
 
     fun mayReach(context: Context, url: String): Boolean {
@@ -253,7 +233,6 @@ object NetworkCheck {
         if (!isPrivateAddress(host)) return true
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        // Private addresses are only reachable at home (Wi-Fi/Ethernet) or through a VPN.
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
@@ -265,6 +244,6 @@ object NetworkCheck {
         return parts[0] == 10 ||
             (parts[0] == 172 && parts[1] in 16..31) ||
             (parts[0] == 192 && parts[1] == 168) ||
-            (parts[0] == 100 && parts[1] in 64..127) // CGNAT range used by Tailscale/NetBird
+            (parts[0] == 100 && parts[1] in 64..127) // CGNAT, used by Tailscale and NetBird
     }
 }

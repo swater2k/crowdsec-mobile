@@ -22,13 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import tech.robben.csmobile.R
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import tech.robben.csmobile.R
 import tech.robben.csmobile.data.CrowdSecBackend
 import tech.robben.csmobile.ui.lock.rememberActionGuard
-import kotlinx.coroutines.launch
 
-// Go durations as the LAPI expects them (no "d" unit).
+// The LAPI does not accept "d" as a unit.
 private val durations = listOf(
     R.string.duration_1h to "1h",
     R.string.duration_4h to "4h",
@@ -38,10 +39,7 @@ private val durations = listOf(
 )
 private val types = listOf("ban", "captcha")
 
-/**
- * Adds a manual decision like `cscli decisions add`: it first asks the LAPI whether an
- * allowlist covers the value and only overrides it after explicit confirmation.
- */
+/** Looks for the value in the allowlists first. The user must confirm to ignore an allowlist. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BanDialog(
@@ -80,6 +78,8 @@ fun BanDialog(
                 backend.addDecision(value, duration, type, reason)
                 val label = durations.firstOrNull { it.second == duration }?.first?.let(context::getString) ?: duration
                 onDone(context.getString(R.string.ban_added, type.replaceFirstChar(Char::uppercase), value.trim(), label))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {

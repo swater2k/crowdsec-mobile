@@ -1,12 +1,13 @@
 package tech.robben.csmobile.ui.alerts
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,10 +16,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,28 +40,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import tech.robben.csmobile.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import tech.robben.csmobile.R
 import tech.robben.csmobile.data.CrowdSecBackend
-import tech.robben.csmobile.data.UntrustedIpException
 import tech.robben.csmobile.data.LapiAlert
 import tech.robben.csmobile.data.LapiDecision
+import tech.robben.csmobile.data.UntrustedIpException
 import tech.robben.csmobile.ui.absoluteTime
 import tech.robben.csmobile.ui.common.BanDialog
-import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.LabeledValue
 import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.Pill
 import tech.robben.csmobile.ui.countryFlag
-import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.lock.rememberActionGuard
 import tech.robben.csmobile.ui.relativeTimeInline
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import android.widget.Toast
 
 class AlertDetailViewModel(
     private val backend: CrowdSecBackend,
@@ -76,6 +75,8 @@ class AlertDetailViewModel(
         viewModelScope.launch {
             state = try {
                 Load.Ok(backend.alert(id))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Load.Failed(e.message ?: e.javaClass.simpleName)
             }
@@ -275,7 +276,7 @@ private fun AlertDetailContent(
         } else {
             alert.allDecisions.forEach { DecisionLine(it) }
         }
-        // Room for the floating button, so the last row stays readable.
+        // Space for the floating button.
         Spacer(Modifier.height(96.dp))
     }
 }
@@ -283,7 +284,7 @@ private fun AlertDetailContent(
 @Composable
 private fun DecisionLine(decision: LapiDecision) {
     val active = decision.isActive()
-    val untilText = decision.until?.let { stringResource(R.string.decision_until, absoluteTime(it)) }
+    val untilText = decision.untilInstant?.let { stringResource(R.string.decision_until, absoluteTime(it)) }
     val expiredText = stringResource(R.string.decision_expired)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(

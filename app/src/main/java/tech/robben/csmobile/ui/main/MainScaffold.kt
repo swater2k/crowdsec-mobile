@@ -1,5 +1,6 @@
 package tech.robben.csmobile.ui.main
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -13,19 +14,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
-import tech.robben.csmobile.data.LapiProfile
-import tech.robben.csmobile.ui.login.LoginScreen
-import tech.robben.csmobile.ui.profiles.ProfilesScreen
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import tech.robben.csmobile.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -35,19 +30,24 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import tech.robben.csmobile.AppContainer
+import tech.robben.csmobile.R
+import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.ui.DeepLink
-import tech.robben.csmobile.ui.settings.SettingsScreen
-import tech.robben.csmobile.ui.manage.AllowlistsScreen
-import tech.robben.csmobile.ui.manage.ComponentsScreen
-import tech.robben.csmobile.ui.manage.ManageScreen
 import tech.robben.csmobile.ui.alerts.AlertDetailScreen
 import tech.robben.csmobile.ui.alerts.AlertFilter
 import tech.robben.csmobile.ui.alerts.AlertsScreen
 import tech.robben.csmobile.ui.dashboard.DashboardScreen
 import tech.robben.csmobile.ui.decisions.DecisionsScreen
 import tech.robben.csmobile.ui.ip.IpProfileScreen
-import kotlinx.serialization.Serializable
+import tech.robben.csmobile.ui.login.LoginScreen
+import tech.robben.csmobile.ui.manage.AllowlistsScreen
+import tech.robben.csmobile.ui.manage.ComponentsScreen
+import tech.robben.csmobile.ui.manage.ManageScreen
+import tech.robben.csmobile.ui.profiles.ProfilesScreen
+import tech.robben.csmobile.ui.settings.SettingsScreen
 
 @Serializable data object DashboardRoute
 @Serializable data object AlertsRoute
@@ -60,7 +60,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object AllowlistsRoute
 @Serializable data object ComponentsRoute
 @Serializable data class IpProfileRoute(val value: String)
-/** Alerts with one exact scenario, country or AS, opened from the dashboard. */
 @Serializable data class FilteredAlertsRoute(val kind: String, val value: String)
 
 private class TopLevel(
@@ -73,7 +72,7 @@ private class TopLevel(
 private val topLevel = listOf(
     TopLevel(R.string.nav_dashboard, Icons.Filled.Home, DashboardRoute) { it.hasRoute<DashboardRoute>() },
     TopLevel(R.string.nav_alerts, Icons.Filled.Warning, AlertsRoute) { it.hasRoute<AlertsRoute>() || it.hasRoute<AlertDetailRoute>() },
-    // IpProfileRoute belongs to whichever tab opened it, so no tab claims it.
+    // No tab is selected for IpProfileRoute, because each tab can open it.
     TopLevel(R.string.nav_decisions, Icons.Filled.Lock, DecisionsRoute) { it.hasRoute<DecisionsRoute>() },
     TopLevel(R.string.nav_manage, Icons.Filled.Build, ManageRoute) {
         it.hasRoute<ManageRoute>() || it.hasRoute<AllowlistsRoute>() || it.hasRoute<ComponentsRoute>()
@@ -199,7 +198,7 @@ fun MainScaffold(
                 )
             }
             composable<AddProfileRoute> {
-                // A successful add makes the new profile active; the app then reloads for it.
+                // A new profile becomes active, and the app then shows its dashboard.
                 LoginScreen(
                     profiles = container.profiles,
                     firstProfile = false,

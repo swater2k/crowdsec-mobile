@@ -27,32 +27,29 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import tech.robben.csmobile.AppContainer
 import tech.robben.csmobile.R
-import tech.robben.csmobile.data.BackendException
 import tech.robben.csmobile.data.LapiProfile
 import tech.robben.csmobile.ui.login.LoginScreen
 import tech.robben.csmobile.ui.main.MainScaffold
 import tech.robben.csmobile.ui.profiles.ProfilesScreen
 import tech.robben.csmobile.ui.settings.SettingsScreen
 
-/** Target requested by a tapped notification or widget; [profileId] selects the LAPI. */
 sealed interface DeepLink {
     val profileId: String?
 
     data class Alert(val id: Long, override val profileId: String?) : DeepLink
     data class Decisions(override val profileId: String?) : DeepLink
-    /** Only switch to this profile (daily summary, connection notifications). */
     data class Profile(override val profileId: String) : DeepLink
 }
 
 sealed interface RootState {
     data object Loading : RootState
-    /** No profile stored yet: show the first login. */
     data object NoProfiles : RootState
     data class Offline(val profile: LapiProfile, val message: String) : RootState
     data class Ready(val profile: LapiProfile) : RootState
@@ -72,7 +69,7 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
                 val current = _state.value
                 when {
                     profile == null -> _state.value = RootState.NoProfiles
-                    // Same profile, only renamed or edited: no new login needed.
+                    // A new name does not need a new login.
                     current is RootState.Ready && current.profile.id == profile.id -> _state.value = RootState.Ready(profile)
                     else -> verifyProfile(profile)
                 }
@@ -93,15 +90,15 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
                 container.rescheduleNotifications()
                 container.refreshWidgets()
                 RootState.Ready(profile)
-            } catch (e: BackendException) {
-                RootState.Offline(profile, e.message ?: e.javaClass.simpleName)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 RootState.Offline(profile, e.message ?: e.javaClass.simpleName)
             }
         }
     }
 
-    /** @return false when the profile no longer exists (e.g. an old notification) */
+    /** @return false if the profile does not exist, for example for an old notification */
     suspend fun switchTo(profileId: String): Boolean {
         if (manager.profile(profileId) == null) return false
         if (manager.active.value?.id != profileId) manager.setActive(profileId)
@@ -118,7 +115,6 @@ fun AppRoot(
     val vm: RootViewModel = viewModel { RootViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
 
-    // A notification of another profile switches to that profile first.
     LaunchedEffect(deepLink) {
         val id = deepLink?.profileId ?: return@LaunchedEffect
         if (!vm.switchTo(id)) onDeepLinkHandled()
@@ -139,7 +135,7 @@ fun AppRoot(
         is RootState.Offline -> OfflinePane(container, s, vm)
 
         is RootState.Ready -> key(s.profile.id) {
-            // Only hand over links for this profile; others wait for the switch.
+            // Links for other profiles wait until the profile changes.
             val link = deepLink?.takeIf { it.profileId == null || it.profileId == s.profile.id }
             MainScaffold(
                 container = container,
@@ -153,7 +149,6 @@ fun AppRoot(
 
 private enum class OfflineView { Main, Settings, Profiles, Add }
 
-/** The LAPI of the active profile can't be reached; local screens stay usable. */
 @Composable
 private fun OfflinePane(container: AppContainer, s: RootState.Offline, vm: RootViewModel) {
     var view by rememberSaveable { mutableStateOf(OfflineView.Main) }

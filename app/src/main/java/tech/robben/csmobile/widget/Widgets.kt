@@ -49,23 +49,21 @@ import kotlinx.coroutines.launch
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.MainActivity
 import tech.robben.csmobile.R
+import tech.robben.csmobile.data.parseLapiTime
 import tech.robben.csmobile.notify.Notifier
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.shortScenario
-import tech.robben.csmobile.data.parseLapiTime
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-// --- Overview --------------------------------------------------------------------------------
-
 class OverviewWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val initial = WidgetRepository.load(context)
         provideContent {
-            // remember: a new Flow instance per recomposition would restart the collection.
+            // A new Flow in each recomposition starts the collection again.
             val flow = remember { WidgetRepository.flow(context) }
             val snapshot by flow.collectAsState(initial)
             GlanceTheme { OverviewContent(snapshot) }
@@ -96,7 +94,6 @@ private fun OverviewContent(s: WidgetSnapshot?) {
             s.updatedAtMillis == 0L -> Hint(s.error ?: str(R.string.widget_loading))
             else -> {
                 Row(GlanceModifier.fillMaxWidth()) {
-                    // Gap between the columns, so longer labels (English) don't run together.
                     Metric(
                         value = "${s.activeDecisions}",
                         label = str(R.string.widget_active_decisions),
@@ -124,18 +121,15 @@ private fun Metric(value: String, label: String, modifier: GlanceModifier) {
             style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
-        // Up to two lines: on narrow widgets the label wraps instead of spilling into the next column.
         SmallText(label, maxLines = 2)
     }
 }
-
-// --- Latest alerts ---------------------------------------------------------------------------
 
 class LatestAlertsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val initial = WidgetRepository.load(context)
         provideContent {
-            // remember: a new Flow instance per recomposition would restart the collection.
+            // A new Flow in each recomposition starts the collection again.
             val flow = remember { WidgetRepository.flow(context) }
             val snapshot by flow.collectAsState(initial)
             GlanceTheme { LatestAlertsContent(snapshot) }
@@ -199,13 +193,11 @@ private fun LatestAlertsContent(s: WidgetSnapshot?) {
 
 private fun openAlertIntent(context: Context, alertId: Long, profileId: String?): Intent =
     Intent(context, MainActivity::class.java)
-        // Unique data so each row gets its own PendingIntent.
+        // Each row needs different data to get its own PendingIntent.
         .setData(Uri.parse("lapimobile://alert/${profileId.orEmpty()}/$alertId"))
         .putExtra(Notifier.EXTRA_ALERT_ID, alertId)
         .putExtra(Notifier.EXTRA_PROFILE_ID, profileId)
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-
-// --- Shared building blocks ------------------------------------------------------------------
 
 @Composable
 private fun WidgetFrame(clickToOpen: Boolean, content: @Composable ColumnScope.() -> Unit) {
@@ -271,11 +263,10 @@ private fun SmallText(text: String, maxLines: Int = 1) {
     Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp), maxLines = maxLines)
 }
 
-/** Glance has no stringResource(); read texts through the widget's context. */
+/** Glance has no stringResource(). */
 @Composable
 private fun str(@StringRes id: Int, vararg args: Any): String = LocalContext.current.getString(id, *args)
 
-/** "14:05" for today, otherwise the short local date. */
 private fun clockTime(iso: String?, withSeconds: Boolean = false): String? {
     val instant = parseLapiTime(iso) ?: return null
     val local = instant.atZone(ZoneId.systemDefault())
@@ -284,15 +275,12 @@ private fun clockTime(iso: String?, withSeconds: Boolean = false): String? {
     else local.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT))
 }
 
-// --- Actions & lifecycle ---------------------------------------------------------------------
-
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         WidgetRepository.requestRefresh(context)
     }
 }
 
-/** Starts background refreshes with the first widget and stops them with the last one. */
 object WidgetLifecycle {
     fun enabled(context: Context) {
         WidgetScheduler.schedule(context)

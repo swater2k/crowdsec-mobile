@@ -2,8 +2,6 @@ package tech.robben.csmobile.data
 
 import android.content.Context
 import androidx.annotation.StringRes
-import tech.robben.csmobile.BuildConfig
-import tech.robben.csmobile.R
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -21,7 +19,11 @@ import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import tech.robben.csmobile.BuildConfig
+import tech.robben.csmobile.R
+import java.io.Closeable
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -32,21 +34,15 @@ import java.time.temporal.ChronoUnit
 import javax.net.ssl.SSLException
 
 /**
- * Talks to the CrowdSec Local API as a dedicated machine (watcher).
- *
- * Bouncer API keys can only read decisions, so the app logs in like `cscli` does:
- * `POST /v1/watchers/login` returns a JWT that is valid for one hour. The token lives only in
- * memory; when it expires or the LAPI answers 401, the backend logs in again with the stored
- * machine credentials.
+ * Uses the CrowdSec Local API as a machine (watcher). Bouncer keys can only read decisions.
+ * The login gives a JWT that is valid for one hour. The app keeps the JWT only in memory.
  */
 class LapiBackend(
     private val context: Context,
     initialProfile: LapiProfile,
-) : CrowdSecBackend {
+) : CrowdSecBackend, Closeable {
 
-    /** User-facing texts come from resources so they follow the app language. */
     private fun str(@StringRes id: Int, vararg args: Any): String = context.getString(id, *args)
-
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -59,7 +55,7 @@ class LapiBackend(
         expectSuccess = false
         engine {
             config {
-                // The LAPI never redirects – a redirect means a proxy with its own login in between.
+                // The LAPI does not redirect. A redirect comes from a proxy with its own login.
                 followRedirects(false)
                 followSslRedirects(false)
             }
@@ -75,9 +71,8 @@ class LapiBackend(
     private var tokenExpiry: Instant = Instant.EPOCH
     private val authMutex = Mutex()
 
-    val currentProfile: LapiProfile get() = profile
+    override fun close() = client.close()
 
-    /** Takes over edited profile data; new credentials invalidate the token. */
     fun update(newProfile: LapiProfile) {
         val old = profile
         profile = newProfile
@@ -90,19 +85,21 @@ class LapiBackend(
         authMutex.withLock { login() }
     }
 
-    // --- Alerts -------------------------------------------------------------------------------
-
     override suspend fun alerts(before: LapiAlert?, ipOrRange: String?, limit: Int): List<LapiAlert> {
         val query = mutableListOf(
             "include_capi" to "false",
             "limit" to limit.toString(),
         )
-        // The LAPI has no offset; page with "created at or before the oldest alert we have".
+        // The LAPI has no offset. The age of the oldest alert is the cursor.
         before?.createdInstant?.let { oldest ->
             val seconds = Duration.between(oldest, Instant.now()).seconds.coerceAtLeast(0)
             query += "created_before" to "${seconds}s"
         }
-        if (!ipOrRange.isNullOrBlank()) query += "ip" to ipOrRange.trim()
+        ipOrRange?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            query += "ip" to it
+            // By default, the LAPI finds only decisions that contain the full range.
+            if ('/' in it) query += "contains" to "false"
+        }
 
         return decodeList(authed(HttpMethod.Get, "/v1/alerts", query = query))
     }
@@ -121,8 +118,6 @@ class LapiBackend(
 
     override suspend fun alert(id: Long): LapiAlert =
         json.decodeFromString(authed(HttpMethod.Get, "/v1/alerts/$id"))
-
-    // --- Decisions ----------------------------------------------------------------------------
 
     override suspend fun activeDecisions(): List<ActiveDecision> {
         val alerts: List<LapiAlert> = decodeList(
@@ -148,7 +143,7 @@ class LapiBackend(
 
     override suspend fun checkAllowlist(value: String): String? {
         val target = value.trim()
-        // Bulk endpoint first: it also takes ranges, which a path parameter cannot carry.
+        // The bulk endpoint also accepts ranges. A path parameter cannot contain a slash.
         try {
             val text = authed(
                 HttpMethod.Post, "/v1/allowlists/check",
@@ -165,7 +160,7 @@ class LapiBackend(
             val result = json.decodeFromString(CheckAllowlistResponse.serializer(), text)
             if (result.allowlisted) result.reason?.ifBlank { null } ?: "allowlist" else null
         } catch (e: BackendException) {
-            // LAPI older than 1.6.x: no central allowlists.
+            // The LAPI is older than 1.6 and has no central allowlists.
             if ((e.status ?: 0) in NOT_SUPPORTED) null else throw e
         }
     }
@@ -189,7 +184,7 @@ class LapiBackend(
         )
         authed(
             HttpMethod.Post, "/v1/alerts",
-            body = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(NewAlert.serializer()), listOf(alert)),
+            body = json.encodeToString(ListSerializer(NewAlert.serializer()), listOf(alert)),
         )
     }
 
@@ -202,7 +197,7 @@ class LapiBackend(
             ipOrRange?.trim()?.takeIf { it.isNotEmpty() }?.let { add((if ('/' in it) "range" else "ip") to it) }
             scenario?.trim()?.takeIf { it.isNotEmpty() }?.let { add("scenario" to it) }
         }
-        // An empty filter would expire every decision on the LAPI.
+        // An empty filter ends all decisions on the LAPI.
         require(query.isNotEmpty()) { "A filter is required" }
         val text = authed(HttpMethod.Delete, "/v1/decisions", query = query)
         return json.decodeFromString(LapiDeleteResponse.serializer(), text).count
@@ -224,7 +219,6 @@ class LapiBackend(
         return json.decodeFromString(LapiDeleteResponse.serializer(), text).count
     }
 
-    /** Turns the LAPI's "access forbidden from this IP (x)" into a helpful message. */
     private suspend fun trustedOnly(block: suspend () -> String): String = try {
         block()
     } catch (e: BackendException) {
@@ -232,8 +226,6 @@ class LapiBackend(
         val ip = Regex("[(]([^)]+)[)]").find(e.message.orEmpty())?.groupValues?.get(1)
         throw UntrustedIpException(str(R.string.err_untrusted, ip ?: "?"), ip)
     }
-
-    // --- Dashboard ----------------------------------------------------------------------------
 
     override suspend fun dashboard(window: StatsWindow): DashboardStats {
         val alerts: List<LapiAlert> = decodeList(
@@ -250,8 +242,6 @@ class LapiBackend(
         return StatsCalculator.compute(window, alerts, active, truncated = alerts.size >= STATS_LIMIT)
     }
 
-    // --- Plumbing -----------------------------------------------------------------------------
-
     private inline fun <reified T> decodeList(text: String): List<T> =
         if (text.isBlank() || text.trim() == "null") emptyList() else json.decodeFromString(text)
 
@@ -260,7 +250,7 @@ class LapiBackend(
         if (current != null && Instant.now().isBefore(tokenExpiry.minusSeconds(60))) current else login()
     }
 
-    /** Must be called with [authMutex] held. */
+    /** The caller must hold [authMutex]. */
     private suspend fun login(): String {
         val p = profile
         val body = json.encodeToString(WatcherAuthRequest.serializer(), WatcherAuthRequest(p.machineId, p.password))
@@ -316,8 +306,7 @@ class LapiBackend(
             client.request(base + path) {
                 this.method = method
                 accept(ContentType.Application.Json)
-                // The LAPI rejects a login whose User-Agent is not exactly "<name>/<version>"
-                // and stores the version part, so it shows up in `cscli machines list`.
+                // The LAPI refuses a login if the User-Agent is not "<name>/<version>".
                 header(HttpHeaders.UserAgent, USER_AGENT)
                 query.forEach { (key, value) -> parameter(key, value) }
                 if (bearer != null) header(HttpHeaders.Authorization, "Bearer $bearer")
@@ -364,7 +353,7 @@ class LapiBackend(
         is SocketTimeoutException -> str(R.string.err_timeout)
         is SSLException -> str(R.string.err_tls, e.message.orEmpty())
         else ->
-            // Ktor wraps connect/request timeouts in its own exception types.
+            // Ktor has its own exception types for timeouts.
             if (e.javaClass.simpleName.contains("Timeout")) str(R.string.err_timeout)
             else e.message ?: e.javaClass.simpleName
     }

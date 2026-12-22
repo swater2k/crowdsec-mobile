@@ -1,0 +1,4 @@
+- Sperren in Alerts zeigen jetzt den richtigen Ablauf. Abgelaufene Sperren gelten nicht mehr als aktiv.
+- Die Suche nach einem Bereich findet auch die einzelnen IPs darin.
+- Hat Android die App beendet, fragt die App-Sperre erneut.
+- Meldungen zu neuen Sperren überschreiben sich bei mehreren Profilen nicht mehr.

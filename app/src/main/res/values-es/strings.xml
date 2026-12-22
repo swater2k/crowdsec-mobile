@@ -256,7 +256,7 @@
     <string name="lock_on_open_desc">Huella, rostro o PIN del dispositivo al abrir la app y tras 1 minuto en segundo plano.</string>
     <string name="lock_before_changes">Antes de cambios</string>
     <string name="lock_before_changes_desc">Preguntar antes de bloquear, desbloquear, eliminar y editar perfiles.</string>
-    <string name="lock_no_unban_hint">Mientras el bloqueo de la app esté activo, las notificaciones no tienen botón Desbloquear – hay que hacerlo desde la app.</string>
+    <string name="lock_no_unban_hint">Mientras el bloqueo de la app esté activo, solo puedes desbloquear desde la app.</string>
     <string name="lock_unavailable">No hay huella, rostro ni bloqueo de pantalla configurado en este dispositivo.</string>
     <string name="lock_confirm_title">Confirma que eres tú</string>
     <string name="lock_title">LAPI Mobile está bloqueada</string>
@@ -356,6 +356,7 @@
     <string name="settings_quiet_important">Escenarios importantes con sonido</string>
     <string name="settings_quiet_important_desc">Las alertas de tus escenarios importantes siguen sonando en las horas de silencio.</string>
     <string name="outcome_quiet">horas de silencio</string>
+    <string name="ip_unban_all_range_confirm">¿Quitar los bloqueos de esta lista?</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d bloqueo nuevo</item>
         <item quantity="other">%d bloqueos nuevos</item>

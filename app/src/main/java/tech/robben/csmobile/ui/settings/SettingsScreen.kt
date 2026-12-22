@@ -1,13 +1,13 @@
 package tech.robben.csmobile.ui.settings
 
-import androidx.annotation.StringRes
 import android.Manifest
 import android.content.Intent
-import android.os.Build
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,39 +49,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import tech.robben.csmobile.R
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.robben.csmobile.AppContainer
 import tech.robben.csmobile.BuildConfig
+import tech.robben.csmobile.R
+import tech.robben.csmobile.data.IpRange
+import tech.robben.csmobile.data.LockSettings
+import tech.robben.csmobile.data.ProtectedIps
 import tech.robben.csmobile.notify.NotificationScheduler
 import tech.robben.csmobile.notify.NotificationSettings
 import tech.robben.csmobile.notify.Notifier
 import tech.robben.csmobile.notify.PollWorker
-import tech.robben.csmobile.ui.relativeTime
-import tech.robben.csmobile.ui.relativeTimeInline
-import tech.robben.csmobile.data.IpRange
-import tech.robben.csmobile.data.LockSettings
-import tech.robben.csmobile.data.ProtectedIps
 import tech.robben.csmobile.ui.lock.AppLock
 import tech.robben.csmobile.ui.lock.findActivity
-import androidx.fragment.app.FragmentActivity
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import tech.robben.csmobile.ui.relativeTimeInline
 import java.net.HttpURLConnection
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import java.net.URL
 import java.time.Instant
 import kotlin.math.roundToInt
@@ -101,11 +99,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     val lock = container.store.lockSettings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun saveLock(settings: LockSettings) {
-        viewModelScope.launch {
-            container.store.saveLock(settings)
-            // The Unban button in notifications depends on the lock.
-            NotificationScheduler.apply(container.context, container.notifications.settings())
-        }
+        viewModelScope.launch { container.store.saveLock(settings) }
     }
 
     val hasCtiKey = container.cti.hasKey.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -117,7 +111,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Asks ipify.org for this device's public IPv4 (only on the user's tap). */
     suspend fun publicIp(): String? = withContext(Dispatchers.IO) {
         runCatching {
             val connection = URL("https://api.ipify.org").openConnection() as HttpURLConnection
@@ -128,7 +121,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }.getOrNull()
     }
 
-    /** Poll state of the profile shown in the app. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val state = container.profiles.active
         .flatMapLatest { p -> if (p == null) flowOf(null) else container.notifications.stateFlow(p.id) }
@@ -181,7 +173,6 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
         }
     }
 
-    /** Turning a notification type on asks for the permission first. */
     fun toggle(enable: Boolean, transform: (NotificationSettings) -> NotificationSettings) {
         if (enable) ensurePermission()
         vm.update(transform)
@@ -329,7 +320,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             }
             pollState?.let { st ->
-                val last = if (st.lastSuccessMillis > 0) relativeTimeInline(Instant.ofEpochMilli(st.lastSuccessMillis).toString())
+                val last = if (st.lastSuccessMillis > 0) relativeTimeInline(Instant.ofEpochMilli(st.lastSuccessMillis))
                 else stringResource(R.string.settings_never)
                 val failures = stringResource(R.string.settings_failures, st.consecutiveFailures)
                 Text(
@@ -364,7 +355,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                                 snackbar.showSnackbar(context.getString(R.string.lock_unavailable))
                                 return@launch
                             }
-                            // Changing the lock always needs authentication (also to prove it works).
+                            // The authentication also makes sure that the lock operates.
                             if (AppLock.authenticate(activity, context.getString(R.string.lock_confirm_title))) {
                                 vm.saveLock(updated)
                             }
@@ -509,7 +500,6 @@ private fun ProtectedIpsField(
             modifier = Modifier.fillMaxWidth(),
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        // Stacked, not side by side: the German labels are too long for one row.
         OutlinedButton(
             enabled = !busy,
             onClick = {
@@ -564,5 +554,4 @@ private fun HourSlider(hour: Int, @StringRes label: Int = R.string.settings_dail
             steps = 22,
         )
     }
-    LaunchedEffect(hour) { value = hour.toFloat() }
 }

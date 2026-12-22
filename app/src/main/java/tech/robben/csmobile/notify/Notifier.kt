@@ -16,7 +16,6 @@ import tech.robben.csmobile.data.LapiAlert
 import tech.robben.csmobile.ui.countryFlag
 import tech.robben.csmobile.ui.shortScenario
 
-/** Builds and posts all notifications of the app. */
 object Notifier {
 
     const val CHANNEL_IMPORTANT = "important"
@@ -29,14 +28,11 @@ object Notifier {
     const val EXTRA_OPEN_DECISIONS = "tech.robben.csmobile.OPEN_DECISIONS"
     const val EXTRA_PROFILE_ID = "tech.robben.csmobile.PROFILE_ID"
 
-    /**
-     * Which LAPI profile a notification belongs to; [label] is shown only with several profiles.
-     * [allowUnban] is false while the app lock is on: unbanning then needs the app.
-     */
+    /** [label] is null if there is only one profile. [allowUnban] is false while the app lock is on. */
     data class Origin(val profileId: String, val label: String?, val allowUnban: Boolean = true)
 
     private const val ID_CONNECTION = 2
-    /** Keeps own-IP notifications apart from alert notifications of the same profile. */
+    /** Prevents equal IDs for decisions and alerts. */
     private const val OWN_IP_OFFSET = 500_000_000L
     private const val ID_DAILY = 3
     private const val ID_TEST = 4
@@ -61,8 +57,6 @@ object Notifier {
     }
 
     fun canNotify(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
-
-    // --- Individual notifications ------------------------------------------------------------
 
     fun important(context: Context, alert: LapiAlert, origin: Origin, silent: Boolean = false) {
         val notificationId = idFor(origin, alert.id)
@@ -108,7 +102,6 @@ object Notifier {
         post(context, notificationId, builder)
     }
 
-    /** A decision hit one of the user's protected IPs. */
     fun ownIpBlocked(context: Context, item: ActiveDecision, origin: Origin) {
         val d = item.decision
         val notificationId = idFor(origin, OWN_IP_OFFSET + d.id)
@@ -156,7 +149,7 @@ object Notifier {
         val style = NotificationCompat.InboxStyle().setSummaryText(if (count > lines.size) context.getString(R.string.notif_more, count - lines.size) else null)
         lines.forEach(style::addLine)
 
-        val notificationId = (System.currentTimeMillis() / 1000 % Int.MAX_VALUE).toInt()
+        val notificationId = idFor(origin, System.currentTimeMillis())
         val builder = base(context, CHANNEL_DECISIONS)
             .setContentTitle(context.resources.getQuantityString(R.plurals.notif_new_decisions, count, count))
             .setContentText(topScenarios)
@@ -239,13 +232,10 @@ object Notifier {
         )
     }
 
-    // --- Helpers -----------------------------------------------------------------------------
-
     private fun base(context: Context, channel: String) =
         NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setAutoCancel(true)
-            // Lock screen shows only "LAPI Mobile – contents hidden".
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
 
     private fun openApp(context: Context, requestCode: Int, origin: Origin?, extras: Intent.() -> Unit): PendingIntent {
@@ -260,25 +250,23 @@ object Notifier {
         )
     }
 
-    @SuppressLint("MissingPermission") // checked via areNotificationsEnabled()
+    @SuppressLint("MissingPermission") // canNotify() does this check.
     private fun post(context: Context, id: Int, builder: NotificationCompat.Builder) {
         if (!canNotify(context)) return
         try {
             NotificationManagerCompat.from(context).notify(id, builder.build())
         } catch (_: SecurityException) {
-            // Permission revoked in the meantime – nothing to do.
+            // The user removed the permission after the check.
         }
     }
 
-    /** Stable notification ID per alert, away from the fixed IDs above. */
-    fun idFor(origin: Origin, alertId: Long): Int =
+    private fun idFor(origin: Origin, alertId: Long): Int =
         (1000 + Math.floorMod(origin.profileId.hashCode().toLong() * 7919 + alertId, 1_000_000_000L)).toInt()
 
-    /** Fixed notification per profile (daily summary, connection), away from alert IDs. */
     private fun perProfileId(base: Int, origin: Origin): Int =
         -(base * 100_000 + Math.floorMod(origin.profileId.hashCode(), 100_000))
 
-    /** "3h59m58.123s" -> "4h" */
+    /** "3h59m58s" -> "4h" */
     private fun roundDuration(goDuration: String): String {
         val hours = Regex("""(\d+)h""").find(goDuration)?.groupValues?.get(1)?.toLongOrNull() ?: 0
         val minutes = Regex("""(\d+)m(?!s)""").find(goDuration)?.groupValues?.get(1)?.toLongOrNull() ?: 0

@@ -1,5 +1,6 @@
 package tech.robben.csmobile.ui.dashboard
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,10 +37,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/**
- * Bar chart of alerts over time. Tap or drag across the bars to read one bucket;
- * without a selection the card shows the busiest bucket.
- */
 @Composable
 fun TimelineChart(window: StatsWindow, buckets: List<TimeBucket>, modifier: Modifier = Modifier) {
     if (buckets.isEmpty()) return
@@ -47,14 +44,16 @@ fun TimelineChart(window: StatsWindow, buckets: List<TimeBucket>, modifier: Modi
     val hourly = window == StatsWindow.DAY
     val formatter = remember(locale, hourly) {
         val skeleton = if (hourly) "Hm" else "EEEdM"
-        DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
             .withZone(ZoneId.systemDefault())
     }
-    // Keyed to the data, so a new window or refresh clears the selection.
+    // New data removes the selection.
     var selected by remember(buckets) { mutableStateOf<Int?>(null) }
     val max = buckets.maxOf { it.count }
     val total = buckets.sumOf { it.count }
     val peak = buckets.indices.maxByOrNull { buckets[it].count } ?: 0
+
+    fun barAt(x: Float, width: Int) = (x / width * buckets.size).toInt().coerceIn(0, buckets.lastIndex)
 
     val barColor = MaterialTheme.colorScheme.primary
     val selectedColor = MaterialTheme.colorScheme.tertiary
@@ -84,18 +83,9 @@ fun TimelineChart(window: StatsWindow, buckets: List<TimeBucket>, modifier: Modi
                     .fillMaxWidth()
                     .height(120.dp)
                     .semantics { contentDescription = description }
+                    .pointerInput(buckets) { detectTapGestures { selected = barAt(it.x, size.width) } }
                     .pointerInput(buckets) {
-                        fun pick(x: Float) {
-                            val i = (x / size.width * buckets.size).toInt().coerceIn(0, buckets.lastIndex)
-                            selected = i
-                        }
-                        detectTapGestures { pick(it.x) }
-                    }
-                    .pointerInput(buckets) {
-                        detectHorizontalDragGestures { change, _ ->
-                            val i = (change.position.x / size.width * buckets.size).toInt().coerceIn(0, buckets.lastIndex)
-                            selected = i
-                        }
+                        detectHorizontalDragGestures { change, _ -> selected = barAt(change.position.x, size.width) }
                     },
             ) {
                 val slot = size.width / buckets.size

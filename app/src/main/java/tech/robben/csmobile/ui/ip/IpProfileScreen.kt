@@ -84,9 +84,9 @@ import tech.robben.csmobile.data.LapiSource
 import tech.robben.csmobile.data.ctiBlockReason
 import tech.robben.csmobile.ui.absoluteTime
 import tech.robben.csmobile.ui.common.BanDialog
-import tech.robben.csmobile.ui.common.ExtendDialog
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
+import tech.robben.csmobile.ui.common.ExtendDialog
 import tech.robben.csmobile.ui.common.LabeledValue
 import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.Pill
@@ -98,16 +98,13 @@ import tech.robben.csmobile.ui.relativeTimeInline
 import tech.robben.csmobile.ui.shortScenario
 import java.time.Instant
 
-/** Everything the own LAPI knows about one IP or range. */
 data class IpProfile(
     val alerts: List<LapiAlert>,
     val truncated: Boolean,
     val active: List<ActiveDecision>,
-    /** Matching allowlist entry; null when not allowlisted. */
     val allowlist: String?,
     val allowlistFailed: Boolean,
 ) {
-    /** Origin data from the alerts, preferring sources that carry a country. */
     val source: LapiSource? = (alerts.mapNotNull { it.source } + active.mapNotNull { it.alert.source })
         .let { all -> all.firstOrNull { !it.cn.isNullOrBlank() } ?: all.firstOrNull() }
 
@@ -126,13 +123,14 @@ class IpProfileViewModel(
     val value: String,
 ) : ViewModel() {
 
+    val isRange = IpRange.parse(value)?.isSingle == false
+
     var state by mutableStateOf<Load<IpProfile>>(Load.Loading)
         private set
     var refreshing by mutableStateOf(false)
         private set
 
     val hasCtiKey = container.cti.hasKey.stateIn(viewModelScope, SharingStarted.Eagerly, false)
-    // Ranges and private addresses are known at once; own IPs follow when the settings are read.
     var ctiBlocked by mutableStateOf(ctiBlockReason(value, emptyList()))
         private set
     var cti by mutableStateOf<CtiResult?>(null)
@@ -145,7 +143,7 @@ class IpProfileViewModel(
     init {
         load()
         viewModelScope.launch {
-            // Own IPs are excluded whether or not the alarm for them is switched on.
+            // This also applies if the alarm for protected IPs is off.
             ctiBlocked = ctiBlockReason(value, container.notifications.settings().protectedIps)
             if (ctiBlocked == null) cti = container.cti.cached(value)
         }
@@ -193,7 +191,7 @@ class IpProfileViewModel(
         ctiError = null
         viewModelScope.launch {
             try {
-                // Check own IPs again right before anything leaves the device.
+                // The list can change while the screen is open.
                 ctiBlocked = ctiBlockReason(value, container.notifications.settings().protectedIps)
                 if (ctiBlocked != null) return@launch
                 cti = container.cti.lookup(value)
@@ -216,7 +214,6 @@ class IpProfileViewModel(
         }
     }
 
-    /** @return snackbar text */
     suspend fun unbanOne(item: ActiveDecision): String = try {
         backend.deleteDecision(item.decision.id)
         load(pull = true)
@@ -228,13 +225,21 @@ class IpProfileViewModel(
     }
 
     suspend fun unbanAll(): String = try {
-        val n = backend.deleteDecisions(ipOrRange = value)
+        val n = if (isRange) deleteListed() else backend.deleteDecisions(ipOrRange = value)
         load(pull = true)
         container.context.resources.getQuantityString(R.plurals.bulk_done, n, n)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         e.message ?: container.context.getString(R.string.decisions_remove_failed)
+    }
+
+    /** For a range, the filter of the LAPI does not find the single IPs in the range. */
+    private suspend fun deleteListed(): Int {
+        val s = state
+        val active = if (s is Load.Ok) s.value.active else emptyList()
+        active.forEach { backend.deleteDecision(it.decision.id) }
+        return active.size
     }
 
     companion object {
@@ -265,8 +270,7 @@ fun IpProfileScreen(
     var showBan by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingUnban?>(null) }
     var pendingExtend by remember { mutableStateOf<ActiveDecision?>(null) }
-    val single = IpRange.parse(value)?.isSingle == true
-    val showWeb = single && vm.ctiBlocked != CtiRepository.Blocked.NOT_PUBLIC
+    val showWeb = !vm.isRange && vm.ctiBlocked != CtiRepository.Blocked.NOT_PUBLIC
 
     Scaffold(
         topBar = {
@@ -291,7 +295,7 @@ fun IpProfileScreen(
                                 menuOpen = false
                                 context.getSystemService(ClipboardManager::class.java)
                                     ?.setPrimaryClip(ClipData.newPlainText("IP", value))
-                                // Android 13+ shows its own confirmation.
+                                // Android 13 and newer show their own message.
                                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                     Toast.makeText(context, R.string.ip_copied, Toast.LENGTH_SHORT).show()
                                 }
@@ -348,7 +352,10 @@ fun IpProfileScreen(
                             p.item.decision.type ?: stringResource(R.string.decision_default),
                             p.item.decision.value.orEmpty(),
                         )
-                        PendingUnban.All -> stringResource(R.string.ip_unban_all_confirm, value)
+                        PendingUnban.All -> stringResource(
+                            if (vm.isRange) R.string.ip_unban_all_range_confirm else R.string.ip_unban_all_confirm,
+                            value,
+                        )
                     },
                 )
             },
@@ -418,7 +425,6 @@ private fun ProfileContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Status at a glance.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (profile.active.isNotEmpty()) {
                 Pill(
@@ -518,7 +524,7 @@ private fun ProfileContent(
                 }
             }
         }
-        // Room for the floating button, so the last row stays tappable.
+        // Space for the floating button.
         Spacer(Modifier.height(96.dp))
     }
 }
@@ -535,7 +541,7 @@ private fun ActiveLine(item: ActiveDecision, onExtend: () -> Unit, onDelete: () 
             Text(
                 listOfNotNull(
                     shortScenario(d.scenario),
-                    d.until?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) },
+                    d.untilInstant?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) },
                     d.origin,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
@@ -611,7 +617,7 @@ private fun CtiCard(vm: IpProfileViewModel) {
                     }
                     Text(
                         buildString {
-                            append(stringResource(R.string.cti_fetched, relativeTimeInline(Instant.ofEpochMilli(result.fetchedAtMillis).toString())))
+                            append(stringResource(R.string.cti_fetched, relativeTimeInline(Instant.ofEpochMilli(result.fetchedAtMillis))))
                             result.remaining?.let { append(" · ").append(stringResource(R.string.cti_remaining, it)) }
                         },
                         style = MaterialTheme.typography.bodySmall,

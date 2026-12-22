@@ -15,30 +15,25 @@ import kotlinx.coroutines.flow.map
 
 private val Context.notificationStore by preferencesDataStore(name = "notifications")
 
-/** What the user wants to be told about. Everything is off until they turn it on. */
 data class NotificationSettings(
-    /** One grouped notification per check with the new decisions of your own agents. */
     val newDecisions: Boolean = false,
-    /** Alerts whose scenario contains one of [importantPatterns] get their own notification. */
     val importantScenarios: Boolean = false,
     val importantPatterns: List<String> = DEFAULT_PATTERNS,
     val dailySummary: Boolean = false,
-    /** Local hour (0–23) for the daily summary. */
+    /** Local hour (0–23). */
     val dailyHour: Int = 20,
-    /** Tell the user when the LAPI fails several checks in a row. */
     val unreachable: Boolean = false,
     val intervalMinutes: Int = 15,
-    /** Alarm when one of [protectedIps] (own IPs, family, office …) gets a decision. */
     val protectOwnIps: Boolean = false,
     val protectedIps: List<String> = emptyList(),
-    /** Between [quietStart] and [quietEnd] (local hours) notifications arrive without sound or pop-up. */
+    /** From [quietStart] to [quietEnd], notifications have no sound and no pop-up. */
     val quietHours: Boolean = false,
     val quietStart: Int = 22,
     val quietEnd: Int = 7,
-    /** Important scenarios keep their sound during quiet hours. The own-IP alarm always does. */
+    /** The alarm for protected IPs always has sound. */
     val quietKeepImportant: Boolean = true,
 ) {
-    /** True when [hour] (0–23) lies in the quiet window; the window may span midnight. */
+    /** The quiet hours can include midnight. */
     fun isQuiet(hour: Int): Boolean {
         if (!quietHours || quietStart == quietEnd) return false
         return if (quietStart < quietEnd) hour in quietStart until quietEnd
@@ -60,9 +55,8 @@ data class NotificationSettings(
     }
 }
 
-/** Bookkeeping of the background check. */
 data class PollState(
-    /** Highest alert ID already seen; -1 until the first successful check. */
+    /** -1 before the first successful check. */
     val lastSeenAlertId: Long = -1,
     val lastSuccessMillis: Long = 0,
     val consecutiveFailures: Int = 0,
@@ -77,7 +71,6 @@ class NotificationStore(private val context: Context) {
         val patterns = stringPreferencesKey("important_patterns")
         val protect = booleanPreferencesKey("protect_own_ips")
         val protectedIps = stringPreferencesKey("protected_ips")
-        /** Decisions on protected IPs already reported, so each is reported once. */
         fun reportedOwnIp(profile: String) = stringSetPreferencesKey("own_ip_reported:$profile")
         val daily = booleanPreferencesKey("daily_summary")
         val dailyHour = intPreferencesKey("daily_hour")
@@ -88,7 +81,6 @@ class NotificationStore(private val context: Context) {
         val quietEnd = intPreferencesKey("quiet_end")
         val quietImportant = booleanPreferencesKey("quiet_keep_important")
 
-        // Poll state is kept per LAPI profile.
         fun lastSeen(profile: String) = longPreferencesKey("last_seen_alert_id:$profile")
         fun lastSuccess(profile: String) = longPreferencesKey("last_success_millis:$profile")
         fun failures(profile: String) = intPreferencesKey("consecutive_failures:$profile")
@@ -141,7 +133,6 @@ class NotificationStore(private val context: Context) {
         }
     }
 
-    /** For a new or removed profile: start over without replaying old alerts. */
     suspend fun resetState(profileId: String) {
         context.notificationStore.edit { prefs ->
             prefs.remove(Keys.lastSeen(profileId))
@@ -155,7 +146,7 @@ class NotificationStore(private val context: Context) {
     suspend fun reportedOwnIpDecisions(profileId: String): Set<String> =
         context.notificationStore.data.first()[Keys.reportedOwnIp(profileId)].orEmpty()
 
-    /** Keeps only IDs that are still active, so the set doesn't grow forever. */
+    /** Pass only active decisions. If an IP is banned again, the app must report it again. */
     suspend fun saveReportedOwnIpDecisions(profileId: String, ids: Set<String>) {
         context.notificationStore.edit { it[Keys.reportedOwnIp(profileId)] = ids }
     }

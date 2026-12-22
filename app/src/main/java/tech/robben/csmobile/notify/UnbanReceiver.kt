@@ -11,7 +11,6 @@ import kotlinx.coroutines.launch
 import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.R
 
-/** Handles the "Unban" action of an important-scenario notification. */
 class UnbanReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -24,6 +23,8 @@ class UnbanReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // The user can set the lock after the app sent the notification.
+                check(!app.container.store.lock().any) { context.getString(R.string.lock_no_unban_hint) }
                 val profile = app.container.profiles.profile(profileId)
                     ?: error(context.getString(R.string.not_signed_in))
                 val lapi = app.container.profiles.backendFor(profile)

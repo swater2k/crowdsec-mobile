@@ -2,28 +2,26 @@ package tech.robben.csmobile.ui.decisions
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import tech.robben.csmobile.ui.common.looksLikeIpOrRange
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -31,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,30 +48,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import tech.robben.csmobile.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import tech.robben.csmobile.data.ActiveDecision
-import tech.robben.csmobile.data.CrowdSecBackend
-import tech.robben.csmobile.ui.common.BanDialog
-import tech.robben.csmobile.ui.common.ExtendDialog
-import tech.robben.csmobile.ui.common.rememberProtectedIps
-import tech.robben.csmobile.ui.lock.rememberActionGuard
-import tech.robben.csmobile.ui.common.CenteredProgress
-import tech.robben.csmobile.ui.common.EmptyState
-import tech.robben.csmobile.ui.common.ErrorState
-import tech.robben.csmobile.ui.common.Pill
-import tech.robben.csmobile.ui.common.SearchField
-import tech.robben.csmobile.ui.countryFlag
-import tech.robben.csmobile.ui.relativeTime
-import tech.robben.csmobile.ui.relativeTimeInline
-import tech.robben.csmobile.ui.shortScenario
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import tech.robben.csmobile.R
+import tech.robben.csmobile.data.ActiveDecision
+import tech.robben.csmobile.data.CrowdSecBackend
+import tech.robben.csmobile.data.IpRange
+import tech.robben.csmobile.ui.common.BanDialog
+import tech.robben.csmobile.ui.common.CenteredProgress
+import tech.robben.csmobile.ui.common.EmptyState
+import tech.robben.csmobile.ui.common.ErrorState
+import tech.robben.csmobile.ui.common.ExtendDialog
+import tech.robben.csmobile.ui.common.Pill
+import tech.robben.csmobile.ui.common.SearchField
+import tech.robben.csmobile.ui.common.looksLikeIpOrRange
+import tech.robben.csmobile.ui.common.rememberProtectedIps
+import tech.robben.csmobile.ui.countryFlag
+import tech.robben.csmobile.ui.lock.rememberActionGuard
+import tech.robben.csmobile.ui.relativeTime
+import tech.robben.csmobile.ui.relativeTimeInline
+import tech.robben.csmobile.ui.shortScenario
 
 class DecisionsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
 
@@ -120,7 +121,7 @@ class DecisionsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
         }
     }
 
-    /** @param onResult null on success, otherwise the error message (may be blank) */
+    /** @param onResult null if successful, or the error message (can be blank) */
     fun delete(item: ActiveDecision, onResult: (error: String?) -> Unit) {
         viewModelScope.launch {
             try {
@@ -304,7 +305,7 @@ private fun DecisionRow(
     onDelete: () -> Unit,
 ) {
     val d = item.decision
-    val expiresText = d.until?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) }
+    val expiresText = d.untilInstant?.let { stringResource(R.string.decision_expires, relativeTimeInline(it)) }
     Row(
         modifier = Modifier.fillMaxWidth()
             .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
@@ -357,7 +358,6 @@ private fun DecisionRow(
     }
 }
 
-/** Expires all decisions for an IP/range or an exact scenario in one LAPI call. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BulkUnbanDialog(
@@ -379,7 +379,9 @@ private fun BulkUnbanDialog(
     val target = ip.trim()
     val valid = if (byScenario) scenario != null else looksLikeIpOrRange(target)
     val listed = if (byScenario) decisions.count { it.decision.scenario == scenario }
-    else decisions.count { it.decision.value == target }
+    else IpRange.parse(target)?.let { t ->
+        decisions.count { IpRange.parse(it.decision.value)?.contains(t) == true }
+    } ?: 0
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },

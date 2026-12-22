@@ -6,8 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Release signing: keystore.properties next to settings.gradle.kts, never committed.
-// Without it, release builds stay unsigned (fine for F-Droid, which signs itself).
+// Without keystore.properties, the release build has no signature. Do not commit this file.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
@@ -21,8 +20,8 @@ android {
         applicationId = "tech.robben.csmobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.12.0"
+        versionCode = 23
+        versionName = "0.12.1"
     }
 
     signingConfigs {
@@ -59,7 +58,6 @@ android {
         buildConfig = true
     }
 
-    // F-Droid / IzzyOnDroid: no Google dependency metadata blob in the APK.
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false

@@ -1,1 +1,1 @@
-Watch and manage your CrowdSec Local API: alerts, bans and notifications.
+Monitor and control your CrowdSec Local API: alerts, bans and notifications.

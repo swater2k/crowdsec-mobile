@@ -19,14 +19,14 @@ import tech.robben.csmobile.ui.DeepLink
 import tech.robben.csmobile.ui.lock.LockScreen
 import tech.robben.csmobile.ui.theme.CsTheme
 
-/** FragmentActivity because the biometric prompt needs it. */
+/** The biometric prompt needs a FragmentActivity. */
 class MainActivity : FragmentActivity() {
 
-    /** Where a tapped notification wants to go; consumed by the navigation. */
     private val deepLink = mutableStateOf<DeepLink?>(null)
 
-    /** null = not decided yet (lock settings still loading). */
+    /** Null while the app loads the lock settings. */
     private val locked = mutableStateOf<Boolean?>(null)
+    private var lockOnOpen = false
     private var backgroundSince = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,12 +40,13 @@ class MainActivity : FragmentActivity() {
         } else {
             lifecycleScope.launch { locked.value = container.store.lock().onOpen }
         }
+        lifecycleScope.launch { container.store.lockSettings.collect { lockOnOpen = it.onOpen } }
 
         setContent {
             CsTheme {
                 val isLocked = locked.value
                 Box(Modifier.fillMaxSize()) {
-                    // The app stays composed underneath, so unlocking returns to the same screen.
+                    // The app stays in the composition, so the same screen is there after the user unlocks it.
                     if (isLocked != null) {
                         AppRoot(
                             container = container,
@@ -54,7 +55,6 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     if (isLocked != false) {
-                        // Opaque surface: hides the content and blocks touches.
                         Surface(Modifier.fillMaxSize()) {
                             if (isLocked == true) LockScreen(onUnlocked = { locked.value = false })
                         }
@@ -66,8 +66,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // Rotation etc. must not lock again.
-        outState.putBoolean(KEY_UNLOCKED, locked.value == false)
+        // Only a rotation keeps the app unlocked. If Android stops the process, the user must unlock the app again.
+        outState.putBoolean(KEY_UNLOCKED, locked.value == false && isChangingConfigurations)
     }
 
     override fun onStop() {
@@ -79,11 +79,7 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         val since = backgroundSince
         backgroundSince = 0L
-        // Lock again after a while in the background (not for a quick PIN prompt or app switch).
-        if (since > 0 && SystemClock.elapsedRealtime() - since > RELOCK_AFTER_MS && locked.value == false) {
-            val container = (application as CsApp).container
-            lifecycleScope.launch { if (container.store.lock().onOpen) locked.value = true }
-        }
+        if (lockOnOpen && since > 0 && SystemClock.elapsedRealtime() - since > RELOCK_AFTER_MS) locked.value = true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,7 +95,6 @@ class MainActivity : FragmentActivity() {
         return when {
             alertId >= 0 -> DeepLink.Alert(alertId, profileId)
             intent.getBooleanExtra(Notifier.EXTRA_OPEN_DECISIONS, false) -> DeepLink.Decisions(profileId)
-            // Other notifications (daily summary, connection) only switch the profile.
             profileId != null -> DeepLink.Profile(profileId)
             else -> null
         }

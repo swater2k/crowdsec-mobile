@@ -256,7 +256,7 @@
     <string name="lock_on_open_desc">Empreinte, visage ou code de l\'appareil à l\'ouverture de l\'application et après 1 minute en arrière-plan.</string>
     <string name="lock_before_changes">Avant les modifications</string>
     <string name="lock_before_changes_desc">Demander avant de bloquer, débloquer, supprimer et modifier des profils.</string>
-    <string name="lock_no_unban_hint">Tant que le verrouillage est actif, les notifications n\'ont pas de bouton Débloquer – il faut passer par l\'application.</string>
+    <string name="lock_no_unban_hint">Tant que le verrouillage est actif, le déblocage n\'est possible que dans l\'application.</string>
     <string name="lock_unavailable">Aucune empreinte, aucun visage ni verrouillage d\'écran n\'est configuré sur cet appareil.</string>
     <string name="lock_confirm_title">Confirmez votre identité</string>
     <string name="lock_title">LAPI Mobile est verrouillée</string>
@@ -356,6 +356,7 @@
     <string name="settings_quiet_important">Scénarios importants avec son</string>
     <string name="settings_quiet_important_desc">Les alertes de vos scénarios importants restent sonores pendant les heures calmes.</string>
     <string name="outcome_quiet">heures calmes</string>
+    <string name="ip_unban_all_range_confirm">Supprimer les blocages de cette liste ?</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d nouveau blocage</item>
         <item quantity="other">%d nouveaux blocages</item>

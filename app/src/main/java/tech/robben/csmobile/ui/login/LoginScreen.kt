@@ -16,10 +16,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tech.robben.csmobile.R
 import tech.robben.csmobile.data.LapiProfile
@@ -75,6 +76,8 @@ class LoginViewModel(
                 )
                 password = ""
                 onConnected()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {
@@ -83,7 +86,6 @@ class LoginViewModel(
         }
     }
 
-    /** Adds the demo profile with made-up data – for trying the app and for screenshots. */
     fun demo(name: String, onConnected: () -> Unit) {
         if (busy) return
         busy = true
@@ -92,6 +94,8 @@ class LoginViewModel(
             try {
                 profiles.addDemo(name)
                 onConnected()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = e.message ?: e.javaClass.simpleName
             } finally {
@@ -104,15 +108,11 @@ class LoginViewModel(
         var value = raw.trim().trimEnd('/')
         require(value.isNotEmpty()) { missingUrlMessage }
         if (!value.contains("://")) value = "https://$value"
-        // People often paste the full API path – the app adds /v1 itself.
+        // The app adds /v1 itself.
         return value.removeSuffix("/v1")
     }
 }
 
-/**
- * Adds a LAPI profile. [firstProfile] shows the welcome texts; [onCancel] null hides the
- * cancel button (nothing to go back to).
- */
 @Composable
 fun LoginScreen(
     profiles: ProfileManager,

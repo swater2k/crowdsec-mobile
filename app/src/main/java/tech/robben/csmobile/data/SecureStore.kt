@@ -23,20 +23,17 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
-/** One LAPI the app signs in to as a dedicated machine (`cscli machines add <id> --password …`). */
+/** One LAPI and the machine that the app uses for the login. */
 data class LapiProfile(
     val id: String,
     val name: String,
     val url: String,
     val machineId: String,
     val password: String,
-    /** Prometheus endpoint of this LAPI; only for the machines & bouncers view. */
     val metricsUrl: String? = null,
 ) {
-    /** "machine @ host", used where the name alone could be ambiguous. */
     val host: String get() = url.substringAfter("://").substringBefore('/')
 
-    /** Profile with made-up data, see [DemoBackend]. */
     val isDemo: Boolean get() = url.startsWith(DEMO_URL)
 
     companion object {
@@ -45,22 +42,17 @@ data class LapiProfile(
 
         fun newId(): String = UUID.randomUUID().toString()
 
-        /** Default display name: the host without port. */
         fun defaultName(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')
     }
 }
 
-/** App lock: fingerprint/face or device PIN, see [tech.robben.csmobile.ui.lock.AppLock]. */
 data class LockSettings(
-    /** Ask when the app is opened or returns after a while in the background. */
     val onOpen: Boolean = false,
-    /** Ask before changes: ban, unban, delete, profile edits. */
     val beforeChanges: Boolean = false,
 ) {
     val any: Boolean get() = onOpen || beforeChanges
 }
 
-/** How a profile is persisted: the password is encrypted with a Keystore key. */
 @Serializable
 private data class StoredProfile(
     val id: String,
@@ -71,10 +63,7 @@ private data class StoredProfile(
     val metricsUrl: String? = null,
 )
 
-/**
- * Stores all LAPI profiles and which one is active. Passwords are encrypted with an
- * AES-GCM key that never leaves the Android Keystore.
- */
+/** Keeps the profiles. An AES-GCM key in the Android Keystore encrypts the passwords. */
 class SecureStore(private val context: Context) {
 
     private val profilesKey = stringPreferencesKey("profiles_v2")
@@ -83,7 +72,7 @@ class SecureStore(private val context: Context) {
     private val lockChangesKey = booleanPreferencesKey("lock_before_changes")
     private val ctiKeyKey = stringPreferencesKey("cti_key_enc")
 
-    // Single-profile keys of versions up to 0.5, migrated once.
+    // Versions before 0.6 had only one profile.
     private val legacyUrlKey = stringPreferencesKey("lapi_url")
     private val legacyMachineKey = stringPreferencesKey("machine_id")
     private val legacyPasswordKey = stringPreferencesKey("machine_password_enc")
@@ -98,12 +87,10 @@ class SecureStore(private val context: Context) {
 
     suspend fun lock(): LockSettings = lockSettings.first()
 
-    /** Whether a CrowdSec CTI API key is stored (the key itself stays encrypted). */
     val hasCtiKey: Flow<Boolean> = context.dataStore.data.map { !it[ctiKeyKey].isNullOrBlank() }
 
     suspend fun ctiKey(): String? = context.dataStore.data.first()[ctiKeyKey]?.let(::decrypt)
 
-    /** Stores the CTI key encrypted; null or blank removes it. */
     suspend fun saveCtiKey(key: String?) {
         val value = key?.trim().orEmpty()
         context.dataStore.edit {
@@ -135,7 +122,6 @@ class SecureStore(private val context: Context) {
         context.dataStore.edit { if (id == null) it.remove(activeKey) else it[activeKey] = id }
     }
 
-    /** Adds the profile or replaces the one with the same ID. */
     suspend fun upsert(profile: LapiProfile) {
         val entry = StoredProfile(
             profile.id, profile.name, profile.url, profile.machineId,
@@ -163,7 +149,6 @@ class SecureStore(private val context: Context) {
     private fun decodeList(raw: String?): List<StoredProfile> =
         raw?.let { runCatching { json.decodeFromString(listSerializer, it) }.getOrNull() }.orEmpty()
 
-    /** Turns the single profile of older versions into the first entry of the list. */
     private suspend fun migrateLegacy() {
         context.dataStore.edit { prefs ->
             val url = prefs[legacyUrlKey] ?: return@edit
@@ -184,8 +169,6 @@ class SecureStore(private val context: Context) {
             listOf(legacyUrlKey, legacyMachineKey, legacyPasswordKey, legacyMetricsKey).forEach { prefs.remove(it) }
         }
     }
-
-    // --- Keystore crypto -------------------------------------------------------------------
 
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

@@ -1,37 +1,37 @@
 package tech.robben.csmobile.ui
 
 import android.text.format.DateUtils
+import tech.robben.csmobile.data.parseLapiTime
 import java.time.Instant
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-fun parseInstant(iso: String?): Instant? {
-    if (iso.isNullOrBlank()) return null
-    return runCatching { OffsetDateTime.parse(iso).toInstant() }.getOrNull()
-        ?: runCatching { Instant.parse(iso) }.getOrNull()
+fun relativeTime(iso: String?): String {
+    val instant = parseLapiTime(iso) ?: return iso.orEmpty()
+    return relativeTime(instant)
 }
 
-/** "5 minutes ago", "in 3 hours" … */
-fun relativeTime(iso: String?): String {
-    val instant = parseInstant(iso) ?: return iso.orEmpty()
-    return DateUtils.getRelativeTimeSpanString(
+fun relativeTime(instant: Instant): String =
+    DateUtils.getRelativeTimeSpanString(
         instant.toEpochMilli(),
         System.currentTimeMillis(),
         DateUtils.MINUTE_IN_MILLIS,
     ).toString()
-}
 
-/** [relativeTime] for use inside a sentence: "läuft ab in 3 Stunden", "(vor 7 Minuten)". */
+/** [relativeTime] in lower case, for use in a sentence. */
 fun relativeTimeInline(iso: String?): String = relativeTime(iso).replaceFirstChar { it.lowercase() }
+
+fun relativeTimeInline(instant: Instant): String = relativeTime(instant).replaceFirstChar { it.lowercase() }
 
 private val absoluteFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
 
 fun absoluteTime(iso: String?): String {
-    val instant = parseInstant(iso) ?: return iso.orEmpty()
-    return absoluteFormatter.format(instant.atZone(ZoneId.systemDefault()))
+    val instant = parseLapiTime(iso) ?: return iso.orEmpty()
+    return absoluteTime(instant)
 }
+
+fun absoluteTime(instant: Instant): String = absoluteFormatter.format(instant.atZone(ZoneId.systemDefault()))
 
 /** "DE" -> 🇩🇪 */
 fun countryFlag(code: String?): String {

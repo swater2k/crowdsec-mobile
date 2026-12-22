@@ -1,23 +1,25 @@
-LAPI Mobile is an unofficial Android app for self-hosted CrowdSec installations. It talks directly to your CrowdSec Local API (LAPI) and needs no extra server or cloud service.
+LAPI Mobile is an unofficial Android app for self-hosted CrowdSec installations. The app connects directly to your CrowdSec Local API (LAPI). An additional server or a cloud service is not necessary.
 
 <b>Features</b>
 <ul>
-<li>Dashboard for the last 24 hours, 7 or 30 days: alerts, active decisions, a chart over time, top scenarios, countries, sources and networks – each one tappable</li>
-<li>Browse alerts with search and details</li>
-<li>List, add and remove decisions (ban or captcha for an IP or range)</li>
-<li>Allowlist check before banning; unban by IP, range or scenario</li>
-<li>Allowlists, machines and bouncers at a glance; delete alerts</li>
+<li>Dashboard for the last 24 hours, 7 days or 30 days, with a chart and the top scenarios, countries, sources and networks</li>
+<li>List of alerts with search and details</li>
+<li>Show, add, extend and remove decisions (ban or captcha for an IP or range)</li>
+<li>Allowlist check before a ban</li>
+<li>Remove all decisions for an IP, a range or a scenario</li>
+<li>Show allowlists, machines and bouncers, and delete alerts</li>
 <li>Home screen widgets: overview and latest alerts</li>
-<li>Several LAPIs as profiles</li>
-<li>Alarm when your own IP gets banned; app lock with fingerprint</li>
-<li>IP profile with optional CrowdSec CTI lookup (own API key)</li>
-<li>Demo mode with made-up data – try the app without a LAPI</li>
-<li>Notifications: important scenarios with an Unban button, new decisions, daily summary, LAPI not reachable – with quiet hours</li>
-<li>Extend a decision to 4 hours, 24 hours, 7 or 30 days</li>
+<li>One profile for each LAPI</li>
+<li>Alarm if your own IP is banned</li>
+<li>App lock with fingerprint, face or PIN</li>
+<li>IP profile with optional data from the CrowdSec CTI (you must have your own API key)</li>
+<li>Notifications: important scenarios with an Unban button, new decisions, daily summary, LAPI not available</li>
+<li>Quiet hours</li>
+<li>Sample data, if you do not have a LAPI</li>
 <li>English, German, French and Spanish</li>
 </ul>
 
 <b>Setup</b>
-The app signs in as its own machine: <i>cscli machines add mobile --password '…' -f /dev/null</i>. Only expose the LAPI through your VPN or LAN.
+The app logs in as a machine: <i>cscli machines add mobile --password '…' -f /dev/null</i>. Do not make the LAPI available on the internet. Use only your VPN or LAN.
 
-Not affiliated with CrowdSec.
+This app is not a product of CrowdSec.

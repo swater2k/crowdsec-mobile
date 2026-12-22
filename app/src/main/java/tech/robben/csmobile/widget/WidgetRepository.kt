@@ -20,9 +20,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import tech.robben.csmobile.CsApp
@@ -44,7 +44,6 @@ data class WidgetAlert(
     val createdAt: String? = null,
 )
 
-/** Everything both widgets show; cached so they render instantly and offline. */
 @Serializable
 data class WidgetSnapshot(
     val updatedAtMillis: Long = 0,
@@ -54,13 +53,11 @@ data class WidgetSnapshot(
     val manualDecisions: Int = 0,
     val topScenario: String? = null,
     val latest: List<WidgetAlert> = emptyList(),
-    /** Why the last refresh failed; the numbers are then from [updatedAtMillis]. */
+    /** The reason if the last refresh failed. The numbers are then from [updatedAtMillis]. */
     val error: String? = null,
     val signedIn: Boolean = true,
-    /** Profile the numbers belong to; the name is shown when there are several profiles. */
     val profileId: String? = null,
     val profileLabel: String? = null,
-    /** Set when a refresh was requested; shown as "Refreshing …" for a short while. */
     val refreshRequestedMillis: Long = 0,
 ) {
     fun isRefreshing(now: Long = System.currentTimeMillis()): Boolean =
@@ -75,7 +72,6 @@ object WidgetRepository {
     private val json = Json { ignoreUnknownKeys = true }
     private val refreshLock = Mutex()
 
-    /** Widgets collect this, so every save redraws them – even in a running Glance session. */
     fun flow(context: Context): Flow<WidgetSnapshot?> =
         context.widgetStore.data.map { prefs -> prefs[key]?.let(::decode) }
 
@@ -84,10 +80,7 @@ object WidgetRepository {
     private fun decode(raw: String): WidgetSnapshot? =
         runCatching { json.decodeFromString(WidgetSnapshot.serializer(), raw) }.getOrNull()
 
-    /**
-     * Called from the widget's refresh button. Glance gives a click only about 10 seconds,
-     * so the actual fetch runs in WorkManager; the widget shows "Refreshing …" meanwhile.
-     */
+    /** Glance stops a click action after approximately 10 seconds. Thus WorkManager gets the data. */
     suspend fun requestRefresh(context: Context) {
         load(context)?.let { save(context, it.copy(refreshRequestedMillis = System.currentTimeMillis())) }
         WidgetScheduler.refreshNow(context)
@@ -97,7 +90,6 @@ object WidgetRepository {
         context.widgetStore.edit { it[key] = json.encodeToString(WidgetSnapshot.serializer(), snapshot) }
     }
 
-    /** Fetches fresh numbers from the LAPI and redraws all widgets. */
     suspend fun refresh(context: Context) = refreshLock.withLock {
         val app = context.applicationContext as CsApp
         val manager = app.container.profiles
@@ -110,7 +102,7 @@ object WidgetRepository {
             val label = profile?.name?.takeIf { profiles.size > 1 }
             when {
                 profile == null || lapi == null -> WidgetSnapshot(signedIn = false)
-                // Profile switched: don't show the previous profile's numbers with a new name.
+                // Do not show the numbers of the previous profile with the new name.
                 previous?.profileId != null && previous.profileId != profile.id && !NetworkCheck.mayReach(context, profile.url) ->
                     WidgetSnapshot(profileId = profile.id, profileLabel = label, error = context.getString(R.string.widget_no_network))
                 !NetworkCheck.mayReach(context, profile.url) ->
@@ -141,7 +133,6 @@ object WidgetRepository {
                 }
             }
         } catch (e: CancellationException) {
-            // Don't leave the widget stuck on "Refreshing …".
             withContext(NonCancellable) { previous?.let { save(context, it.copy(refreshRequestedMillis = 0)) } }
             throw e
         } catch (e: Exception) {
@@ -152,7 +143,6 @@ object WidgetRepository {
         redraw(context)
     }
 
-    /** After sign-out: show "Not signed in" instead of stale numbers. */
     suspend fun clear(context: Context) {
         save(context, WidgetSnapshot(signedIn = false))
         redraw(context)
@@ -190,7 +180,7 @@ object WidgetScheduler {
     }
 
     fun refreshNow(context: Context) {
-        // KEEP: a second tap joins the running refresh instead of cancelling it.
+        // With KEEP, a second tap does not cancel a refresh.
         WorkManager.getInstance(context).enqueueUniqueWork(
             NOW, ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setConstraints(network).build(),

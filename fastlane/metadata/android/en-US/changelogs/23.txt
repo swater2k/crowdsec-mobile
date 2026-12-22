@@ -1,0 +1,5 @@
+- Decisions in alerts now show their correct end time. Decisions that ended are not shown as active.
+- The search for a range now also finds the single IPs in the range.
+- After Android stops the app, the app lock asks again.
+- The notification for new decisions does not replace the notification of a different profile.
+- The English texts are shorter and clearer.

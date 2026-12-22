@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
@@ -22,21 +24,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import tech.robben.csmobile.CsApp
-import tech.robben.csmobile.data.ProtectedIps
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import tech.robben.csmobile.R
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
+import tech.robben.csmobile.CsApp
+import tech.robben.csmobile.R
+import tech.robben.csmobile.data.IpRange
+import tech.robben.csmobile.data.ProtectedIps
 
-/** Generic async state for a screen. */
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
     data class Ok<T>(val value: T) : Load<T>
@@ -67,7 +68,6 @@ fun EmptyState(text: String) {
     }
 }
 
-/** Search box for the Web UI's structured search (`scenario:ssh AND country=DE` …). */
 @Composable
 fun SearchField(
     value: String,
@@ -96,7 +96,7 @@ fun SearchField(
 }
 
 @Composable
-fun Pill(text: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color) {
+fun Pill(text: String, container: Color, content: Color) {
     Surface(color = container, contentColor = content, shape = MaterialTheme.shapes.small) {
         Text(text, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
     }
@@ -121,14 +121,9 @@ fun LabeledValue(label: String, value: String?, mono: Boolean = false) {
     }
 }
 
-private val ipv4OrRange = Regex("""^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?$""")
-private val ipv6OrRange = Regex("""^[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/\d{1,3})?$""")
+fun looksLikeIpOrRange(value: String): Boolean = IpRange.parse(value) != null
 
-/** True for an IPv4/IPv6 address or CIDR range – those can be filtered by the LAPI itself. */
-fun looksLikeIpOrRange(value: String): Boolean =
-    value.isNotEmpty() && (ipv4OrRange.matches(value) || ipv6OrRange.matches(value))
-
-/** The user's protected IPs while the own-IP alarm is on, otherwise null. */
+/** Null if the alarm for protected IPs is off. */
 @Composable
 fun rememberProtectedIps(): ProtectedIps? {
     val context = LocalContext.current

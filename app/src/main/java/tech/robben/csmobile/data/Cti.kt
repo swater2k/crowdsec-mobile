@@ -18,9 +18,9 @@ import java.net.URL
 import java.net.URLEncoder
 
 /*
- * Optional lookups in the CrowdSec CTI (https://cti.api.crowdsec.net/v2/smoke/{ip}).
- * Only on the user's tap, only for single public IPs, cached for a day because the free
- * community key has a small monthly quota.
+ * Lookups in the CrowdSec CTI: https://cti.api.crowdsec.net/v2/smoke/{ip}
+ * The free key has a small monthly quota. Thus the app sends a request only when the user taps
+ * the button, and it keeps each result for one day.
  */
 
 @Serializable
@@ -42,7 +42,6 @@ data class CtiLocation(
 data class CtiHistory(
     @SerialName("first_seen") val firstSeen: String? = null,
     @SerialName("last_seen") val lastSeen: String? = null,
-    @SerialName("days_age") val daysAge: Int? = null,
 )
 
 @Serializable
@@ -56,17 +55,14 @@ data class CtiScore(
     val aggressiveness: Int? = null,
     val threat: Int? = null,
     val trust: Int? = null,
-    val anomaly: Int? = null,
     val total: Int? = null,
 )
 
 @Serializable
 data class CtiScores(
     val overall: CtiScore? = null,
-    @SerialName("last_day") val lastDay: CtiScore? = null,
 )
 
-/** The parts of the smoke answer the app shows; everything else is ignored. */
 @Serializable
 data class CtiInfo(
     val ip: String? = null,
@@ -86,11 +82,11 @@ data class CtiInfo(
     @SerialName("target_countries") val targetCountries: Map<String, Int> = emptyMap(),
 )
 
-/** One lookup result. [info] is null when the CTI does not know the IP (HTTP 404). */
+/** [info] is null if the CTI does not know the IP (HTTP 404). */
 data class CtiResult(
     val info: CtiInfo?,
     val fetchedAtMillis: Long,
-    /** Remaining quota if the API reported it in a header. */
+    /** The remaining quota, if the API sends it in a header. */
     val remaining: Int?,
 )
 
@@ -111,14 +107,13 @@ class CtiRepository(private val context: Context, private val store: SecureStore
 
     val hasKey = store.hasCtiKey
 
-    /** Cached result younger than [MAX_AGE_MS], without using quota. */
     suspend fun cached(ip: String): CtiResult? {
         val entry = entries()[ip] ?: return null
         if (System.currentTimeMillis() - entry.fetchedAt > MAX_AGE_MS) return null
         return entry.toResult()
     }
 
-    /** Asks the CTI and caches the answer. Costs one unit of the key's quota. */
+    /** Uses one unit of the quota. */
     suspend fun lookup(ip: String): CtiResult = withContext(Dispatchers.IO) {
         val key = store.ctiKey() ?: throw CtiException(CtiException.Kind.NO_KEY, "No CTI key")
         val url = URL(BASE + URLEncoder.encode(ip, "UTF-8"))
@@ -159,7 +154,7 @@ class CtiRepository(private val context: Context, private val store: SecureStore
     }
 
     private fun CachedCti.toResult(): CtiResult? {
-        // Local copy: the compiler does not smart-cast the receiver's property inside the lambda.
+        // A smart cast is not possible for a property of the receiver.
         val body: String? = raw
         val info = if (body == null) {
             null
@@ -189,15 +184,13 @@ class CtiRepository(private val context: Context, private val store: SecureStore
         const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
         private const val MAX_ENTRIES = 200
 
-        /** Web page of an IP in the CTI; viewable in the browser without a key. */
         fun webUrl(ip: String): String = "https://app.crowdsec.net/cti/" + URLEncoder.encode(ip, "UTF-8")
     }
 
-    /** Why a value must not be sent to the CTI, or null when it may. */
     enum class Blocked { RANGE, NOT_PUBLIC, PROTECTED }
 }
 
-/** Decides whether [value] may leave the device for a CTI lookup. */
+/** Gives the reason why the app must not send [value] to the CTI, or null if it can. */
 fun ctiBlockReason(value: String, protectedIps: List<String>): CtiRepository.Blocked? {
     val range = IpRange.parse(value) ?: return CtiRepository.Blocked.RANGE
     if (!range.isSingle) return CtiRepository.Blocked.RANGE

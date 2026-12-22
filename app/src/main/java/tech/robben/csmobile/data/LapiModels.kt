@@ -2,12 +2,14 @@ package tech.robben.csmobile.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 
 /*
- * Data classes for the CrowdSec Local API (LAPI) v1.
- * Source of truth: pkg/models/localapi_swagger.yaml in crowdsecurity/crowdsec.
+ * Data classes for the CrowdSec Local API v1.
+ * Reference: pkg/models/localapi_swagger.yaml in crowdsecurity/crowdsec.
  */
 
 @Serializable
@@ -60,15 +62,12 @@ data class LapiAllowlistItem(
 @Serializable
 data class LapiAllowlist(
     val name: String,
-    @SerialName("allowlist_id") val allowlistId: String? = null,
     val description: String? = null,
     val items: List<LapiAllowlistItem>? = null,
     @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("console_managed") val consoleManaged: Boolean = false,
 )
 
-/** Answer of DELETE /v1/alerts and DELETE /v1/decisions. */
 @Serializable
 data class LapiDeleteResponse(
     val nbDeleted: String? = null,
@@ -85,10 +84,7 @@ data class LapiSource(
     @SerialName("as_number") val asNumber: String? = null,
     @SerialName("as_name") val asName: String? = null,
     val cn: String? = null,
-    val latitude: Double? = null,
-    val longitude: Double? = null,
 ) {
-    /** What a decision would target: the value, falling back to IP or range. */
     val display: String get() = value?.takeIf { it.isNotBlank() } ?: ip ?: range ?: "?"
 }
 
@@ -105,11 +101,15 @@ data class LapiDecision(
     val scenario: String? = null,
     val simulated: Boolean = false,
 ) {
-    val untilInstant: Instant? get() = parseLapiTime(until)
+    @Transient
+    private val receivedAt: Instant = Instant.now()
+
+    /** The LAPI sends no `until` in alerts, only the remaining time. This time is negative after the end. */
+    val untilInstant: Instant?
+        get() = parseLapiTime(until) ?: parseGoDuration(duration)?.let { receivedAt.plus(it) }
 
     fun isActive(now: Instant = Instant.now()): Boolean = untilInstant?.isAfter(now) ?: true
 
-    /** Community blocklist and third-party lists – huge and not managed by hand. */
     val isFromCommunityLists: Boolean
         get() = origin.equals("CAPI", ignoreCase = true) || origin.equals("lists", ignoreCase = true)
 }
@@ -154,7 +154,7 @@ data class LapiAlert(
     fun activeDecisions(now: Instant = Instant.now()) = allDecisions.filter { it.isActive(now) }
 }
 
-/** Body for `POST /v1/alerts`, shaped like the alert `cscli decisions add` sends. */
+/** Body for `POST /v1/alerts`. It has the same structure as the alert from `cscli decisions add`. */
 @Serializable
 data class NewAlert(
     val scenario: String,
@@ -193,6 +193,26 @@ data class NewDecision(
     val scenario: String,
     val origin: String = "cscli",
 )
+
+private val goDuration = Regex("""([+-]?)((?:\d+(?:\.\d+)?(?:h|ms|m|s|us|µs|ns))+)""")
+private val goDurationPart = Regex("""(\d+(?:\.\d+)?)(h|ms|m|s|us|µs|ns)""")
+
+/** Reads a Go duration, for example "3h59m58s" or "-26h0m3s". */
+fun parseGoDuration(value: String?): Duration? {
+    val match = goDuration.matchEntire(value?.trim().orEmpty()) ?: return null
+    val seconds = goDurationPart.findAll(match.groupValues[2]).sumOf { part ->
+        part.groupValues[1].toDouble() * when (part.groupValues[2]) {
+            "h" -> 3600.0
+            "m" -> 60.0
+            "s" -> 1.0
+            "ms" -> 1e-3
+            "ns" -> 1e-9
+            else -> 1e-6
+        }
+    }
+    val millis = (seconds * 1000).toLong()
+    return Duration.ofMillis(if (match.groupValues[1] == "-") -millis else millis)
+}
 
 fun parseLapiTime(value: String?): Instant? {
     if (value.isNullOrBlank()) return null

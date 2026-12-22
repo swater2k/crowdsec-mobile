@@ -45,7 +45,6 @@ import tech.robben.csmobile.ui.common.EmptyState
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.Load
 import tech.robben.csmobile.ui.common.Pill
-import tech.robben.csmobile.ui.relativeTime
 import tech.robben.csmobile.ui.relativeTimeInline
 
 class AllowlistsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
@@ -53,7 +52,6 @@ class AllowlistsViewModel(private val backend: CrowdSecBackend) : ViewModel() {
         private set
     var refreshing by mutableStateOf(false)
         private set
-    /** Set when the LAPI is too old for central allowlists. */
     var unsupported by mutableStateOf(false)
         private set
 

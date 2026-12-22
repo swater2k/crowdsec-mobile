@@ -8,10 +8,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Knows all LAPI profiles, which one the app shows, and keeps one [LapiBackend] per
- * profile (each with its own login token).
- */
 class ProfileManager(private val context: Context, private val store: SecureStore) {
 
     private val backends = ConcurrentHashMap<String, CrowdSecBackend>()
@@ -24,7 +20,6 @@ class ProfileManager(private val context: Context, private val store: SecureStor
     private val _active = MutableStateFlow<LapiProfile?>(null)
     val active: StateFlow<LapiProfile?> = _active.asStateFlow()
 
-    /** Loads the stored profiles once per process (cheap afterwards). */
     suspend fun ensureLoaded(): List<LapiProfile> = loadLock.withLock {
         if (!loaded) reload()
         _profiles.value
@@ -43,17 +38,11 @@ class ProfileManager(private val context: Context, private val store: SecureStor
             if (profile.isDemo) DemoBackend() else LapiBackend(context, profile)
         }.also { (it as? LapiBackend)?.update(profile) }
 
-    /** Backend of the active profile, or null when no profile exists. */
-    suspend fun activeBackend(): CrowdSecBackend? {
-        ensureLoaded()
-        return _active.value?.let(::backendFor)
-    }
-
     suspend fun profile(id: String): LapiProfile? = ensureLoaded().firstOrNull { it.id == id }
 
-    /** Checks the credentials against the LAPI, then stores the profile and makes it active. */
+    /** Does a login first and saves the profile only if the login is successful. */
     suspend fun add(profile: LapiProfile) {
-        if (!profile.isDemo) LapiBackend(context, profile).verify()
+        checkCredentials(profile)
         loadLock.withLock {
             store.upsert(profile)
             store.setActive(profile.id)
@@ -61,15 +50,12 @@ class ProfileManager(private val context: Context, private val store: SecureStor
         }
     }
 
-    /**
-     * Saves changes (name, password, metrics URL). When URL, machine or password changed,
-     * the new credentials are verified first.
-     */
+    /** Does a login first if the URL, the machine or the password changed. */
     suspend fun update(profile: LapiProfile) {
         val old = profile(profile.id)
         val credentialsChanged = old == null || old.url != profile.url ||
             old.machineId != profile.machineId || old.password != profile.password
-        if (credentialsChanged && !profile.isDemo) LapiBackend(context, profile).verify()
+        if (credentialsChanged) checkCredentials(profile)
         loadLock.withLock {
             store.upsert(profile)
             reload()
@@ -77,7 +63,6 @@ class ProfileManager(private val context: Context, private val store: SecureStor
         (backends[profile.id] as? LapiBackend)?.update(profile)
     }
 
-    /** Adds a profile with made-up data (or switches to the existing one). */
     suspend fun addDemo(name: String) {
         val existing = ensureLoaded().firstOrNull { it.isDemo }
         if (existing != null) {
@@ -94,6 +79,10 @@ class ProfileManager(private val context: Context, private val store: SecureStor
                 metricsUrl = LapiProfile.DEMO_METRICS_URL,
             ),
         )
+    }
+
+    private suspend fun checkCredentials(profile: LapiProfile) {
+        if (!profile.isDemo) LapiBackend(context, profile).use { it.verify() }
     }
 
     suspend fun setActive(id: String) {

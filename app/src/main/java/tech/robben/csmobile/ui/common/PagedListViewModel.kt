@@ -9,10 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/**
- * Cursor-based paging: the LAPI has no offset, so the next page is requested relative
- * to the last item already loaded.
- */
+/** The LAPI has no offset. The last loaded item is the cursor for the next page. */
 abstract class PagedListViewModel<T> : ViewModel() {
 
     var items by mutableStateOf<List<T>>(emptyList())
@@ -30,10 +27,8 @@ abstract class PagedListViewModel<T> : ViewModel() {
 
     protected abstract val pageSize: Int
 
-    /** @param after last item of the previous page, or null for the first page */
     protected abstract suspend fun fetch(after: T?): List<T>
 
-    /** Stable key; also used to drop rows repeated at page boundaries. */
     abstract fun keyOf(item: T): String
 
     fun reload(pullToRefresh: Boolean = false) {
@@ -62,7 +57,7 @@ abstract class PagedListViewModel<T> : ViewModel() {
             try {
                 val page = fetch(items.lastOrNull())
                 val merged = (items + page).distinctBy(::keyOf)
-                // Stop when a page brings nothing new (e.g. many alerts in the same second).
+                // Stop if a page has no new items, for example if many alerts have the same time.
                 hasMore = page.size >= pageSize && merged.size > items.size
                 items = merged
             } catch (e: CancellationException) {

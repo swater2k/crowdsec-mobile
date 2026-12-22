@@ -256,7 +256,7 @@
     <string name="lock_on_open_desc">Fingerabdruck, Gesicht oder Geräte-PIN beim Öffnen und nach 1 Minute im Hintergrund.</string>
     <string name="lock_before_changes">Vor Änderungen</string>
     <string name="lock_before_changes_desc">Vor dem Sperren, Entsperren, Löschen und Bearbeiten von Profilen nachfragen.</string>
-    <string name="lock_no_unban_hint">Solange die App-Sperre aktiv ist, haben Benachrichtigungen keinen Entsperren-Knopf – entsperrt wird dann in der App.</string>
+    <string name="lock_no_unban_hint">Solange die App-Sperre an ist, kannst du nur in der App entsperren.</string>
     <string name="lock_unavailable">Auf diesem Gerät ist weder Fingerabdruck, Gesicht noch eine Displaysperre eingerichtet.</string>
     <string name="lock_confirm_title">Bestätige, dass du es bist</string>
     <string name="lock_title">LAPI Mobile ist gesperrt</string>
@@ -356,6 +356,7 @@
     <string name="settings_quiet_important">Wichtige Szenarien mit Ton</string>
     <string name="settings_quiet_important_desc">Alerts deiner wichtigen Szenarien bleiben auch in der Ruhezeit laut.</string>
     <string name="outcome_quiet">Ruhezeit</string>
+    <string name="ip_unban_all_range_confirm">Die Sperren in dieser Liste aufheben?</string>
     <plurals name="notif_new_decisions">
         <item quantity="one">%d neue Sperre</item>
         <item quantity="other">%d neue Sperren</item>

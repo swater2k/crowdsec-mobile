@@ -1,6 +1,6 @@
 # LAPI Mobile for CrowdSec
 
-Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crowdsecurity/crowdsec). It talks directly to your CrowdSec Local API (LAPI). No extra dashboard, server component or cloud service is needed.
+This is an unofficial native Android app for self-hosted [CrowdSec](https://github.com/crowdsecurity/crowdsec). The app connects directly to your CrowdSec Local API (LAPI). A dashboard, an additional server or a cloud service is not necessary.
 
 <p>
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Dashboard">
@@ -9,50 +9,58 @@ Unofficial native Android app for self-hosted [CrowdSec](https://github.com/crow
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="200" alt="IP profile">
 </p>
 
-Screenshots show the built-in demo mode: all addresses are from documentation ranges, all names are made up.
+The screenshots show sample data. All addresses are from documentation ranges, and all names are fictional.
 
 ## Features
 
-- Dashboard for the last 24 hours, 7 days or 30 days: alert count, active decisions, a chart of alerts per hour or day, and top scenarios, countries, sources and networks – tap an entry to see its alerts or the IP profile
-- Alerts, newest first, with paging and a detail view including the alert's metadata
-- Search: IPs and CIDR ranges are filtered by the LAPI; scenario, country or AS are filtered in the app
-- Active decisions from your own agents and manual bans, with a "manual only" filter
-- Add a ban or captcha for an IP or range, the same way `cscli decisions add` does
-- Remove decisions
-- Allowlist check before banning, with an explicit override (needs a CrowdSec version with central allowlists)
-- Unban by filter: all decisions for an IP/range or an exact scenario at once
-- Extend a decision to 4 hours, 24 hours, 7 or 30 days from now
-- Manage tab: view allowlists (read-only), activity of machines and bouncers (from the LAPI metrics)
-- Delete alerts (single or all for an IP) – only from IPs listed in the LAPI's `trusted_ips`
-- IP profile: everything your LAPI knows about an IP on one page, optionally enriched by the CrowdSec CTI
-- Protected IPs: alarm with Unban button as soon as your own IP (or office, family …) gets a decision
-- App lock with fingerprint, face or device PIN – when opening and/or before changes
-- Several LAPIs as profiles; switch on the dashboard, notifications cover all profiles
-- Notifications (see below)
-- Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
-- English, German, French and Spanish; on Android 13+ the language can be set per app
-- Material You with dynamic colors and a dark theme
-- Demo mode with made-up data: try the app without a LAPI (**Try with demo data** on the first screen)
+**Monitor**
 
-Community blocklist (CAPI) and third-party list entries are left out. There are far too many of them to browse on a phone.
+- Dashboard for the last 24 hours, 7 days or 30 days. It shows the number of alerts, the active decisions and a chart. It also shows the top scenarios, countries, sources and networks. Tap an entry to see its alerts or its IP profile.
+- List of alerts, newest first, with all details of each alert.
+- Search for alerts. The LAPI filters IPs and CIDR ranges. The app filters scenarios, countries and AS names.
+- IP profile with all data that your LAPI has about an IP. You can also get data from the CrowdSec CTI.
+- Notifications with quiet hours.
+- Two home screen widgets.
+
+**Control**
+
+- List of active decisions from your agents, and manual decisions.
+- Add a ban or a captcha for an IP or range. The result is the same as with `cscli decisions add`.
+- The app looks for the IP in your allowlists before it adds a decision. This function needs a CrowdSec version with central allowlists.
+- Remove one decision, all decisions for an IP or range, or all decisions with a scenario.
+- Extend a decision to 4 hours, 24 hours, 7 days or 30 days from now.
+- Delete one alert, or all alerts for an IP.
+- Show the allowlists, and the activity of machines and bouncers.
+
+**Protect**
+
+- Alarm if there is a decision for one of your protected IPs.
+- App lock with fingerprint, face or device PIN.
+
+**General**
+
+- One profile for each LAPI. The background checks include all profiles.
+- English, German, French and Spanish. On Android 13 and newer, you can set the language for each app.
+- Dynamic colors and a dark theme.
+- Sample data, if you do not have a LAPI. Tap **Use sample data** on the first screen.
+
+The app does not show entries from the community blocklist (CAPI) or from third-party lists. These lists are too long for a phone.
 
 ## Installation
 
-- **[Obtainium](https://github.com/ImranR98/Obtainium)** (recommended): add `https://github.com/swater2k/crowdsec-mobile` as an app. Obtainium installs the APK from the GitHub releases and keeps it up to date.
-- **Manually:** download the APK from the [latest release](https://github.com/swater2k/crowdsec-mobile/releases/latest) and install it.
-
-Google Play will follow. Its builds are signed by Google, so they cannot update an APK installed from GitHub (and vice versa).
+- **[Obtainium](https://github.com/ImranR98/Obtainium)** (recommended): Add `https://github.com/swater2k/crowdsec-mobile` as an app. Obtainium installs the APK from the GitHub releases and finds new versions.
+- **Manual:** Download the APK from the [latest release](https://github.com/swater2k/crowdsec-mobile/releases/latest). Then install it.
 
 ## Requirements
 
 - Android 8.0 (API 26) or newer
-- A CrowdSec LAPI that the phone can reach, ideally through your VPN
+- A CrowdSec LAPI that the phone can connect to through a VPN or LAN
 
 ## Setup
 
 ### 1. Create a machine for the app
 
-The app logs in as its own machine. Bouncer API keys can only read decisions.
+The app logs in as a machine, because bouncer API keys can only read decisions. Do this command on the LAPI host:
 
 ```sh
 cscli machines add mobile --password '<a long random password>' -f /dev/null
@@ -64,97 +72,97 @@ With Docker:
 docker exec crowdsec cscli machines add mobile --password '<a long random password>' -f /dev/null
 ```
 
-`-f /dev/null` keeps cscli from overwriting the agent's own credentials file.
+> **Do not remove `-f /dev/null`.** Without this option, cscli can replace the credentials file of your agent.
 
-To lock the app out again:
+To stop the access of the app, delete the machine:
 
 ```sh
 cscli machines delete mobile
 ```
 
-### 2. Make the LAPI reachable
+### 2. Connect the LAPI to your network
 
-By default the LAPI often listens on `127.0.0.1:8080` only. Make it listen on an address your phone can reach, for example `listen_uri: 0.0.0.0:8080` in `config.yaml`, or publish the port in Docker.
+By default, the LAPI frequently listens only on `127.0.0.1:8080`. Set an address that your phone can connect to. For example, set `listen_uri: 0.0.0.0:8080` in `config.yaml`, or publish the port in Docker.
 
-> **Do not expose the LAPI to the internet.** The machine credentials can add and remove bans. Reach it through a VPN (WireGuard, NetBird, Tailscale …) or from your LAN only.
+> **Do not make the LAPI available on the internet.** The machine credentials can add and remove bans. Use only a VPN (WireGuard, NetBird, Tailscale) or your LAN.
 
-### 3. Connect
+### 3. Log in
 
-Enter the LAPI URL, for example `http://192.168.1.10:8080` or `https://lapi.example.com`, together with the machine ID and password.
+1. Enter the address of the LAPI, for example `http://192.168.1.10:8080` or `https://lapi.example.com`.
+2. Enter the machine ID and the password.
 
-### More than one LAPI
+### Add a second LAPI
 
-Add further LAPIs under **Dashboard → profile name → Manage profiles**. Each profile has its own machine credentials and metrics URL. The app and the widgets show the active profile; background notifications check all profiles and name the profile in the notification.
+Tap the profile name on the dashboard. Then tap **Manage profiles**. Each profile has its own credentials and its own metrics URL. The app and the widgets show the active profile. A notification contains the name of its profile.
 
-## Connection notes
+## Connection
 
-- **TLS:** User-installed CA certificates are trusted, so a reverse proxy with an internal CA (for example Caddy's `tls internal` or step-ca) works once its root certificate is installed on the phone.
-- **Plain HTTP:** `http://` is allowed for LAN and VPN use, and the app shows a warning.
-- **Auth proxies:** Don't put the LAPI behind a forward-auth proxy (Authelia, Authentik …). The machine authenticates itself.
+- **TLS:** The app accepts CA certificates that you installed on the phone. Thus you can use a reverse proxy with an internal CA, for example Caddy with `tls internal`.
+- **HTTP:** The app permits `http://` for a LAN or VPN and shows a warning.
+- **Proxy with a login:** Do not put the LAPI behind Authelia, Authentik or an equivalent proxy. The app cannot log in there.
 
-## Manage tab
+## Manage
 
-| View | Needs |
+| Function | Requirement |
 |---|---|
-| Allowlists | Nothing extra; read-only (manage them with `cscli allowlists`) |
-| Machines & bouncers | The LAPI's Prometheus endpoint (`prometheus.listen_addr`, usually port 6060) reachable from the phone. The LAPI API has no list of machines or bouncers. "Active" means the component sent requests between two measurements. |
-| Deleting alerts | The phone's address as seen by the LAPI in `api.server.trusted_ips`. Deleting an alert also removes its decisions. |
+| Allowlists | None. The app cannot change allowlists. Use `cscli allowlists`. |
+| Machines and bouncers | The phone must have access to the Prometheus endpoint of the LAPI (`prometheus.listen_addr`, usually port 6060). "Active" means that the component sent requests between two measurements. |
+| Delete alerts | The IP of the phone must be in `api.server.trusted_ips`. The LAPI also removes the decisions of a deleted alert. |
 
 ## IP profile
 
-Tap an active decision, use **IP profile** in an alert, or **Manage → Look up IP**. The page shows:
+To open the IP profile, tap an active decision, tap **IP profile** in an alert, or use **Manage → Find IP**. The profile shows:
 
-- whether the IP is banned (with Extend and Unban per decision, or Unban all at once), allowlisted or one of your protected IPs
-- country, AS and network from the alerts, number of alerts, first and last alert, top scenarios
-- the alert history, each entry opens the alert
-- the menu copies the IP or opens its page in the CrowdSec CTI web app (no key needed)
+- if the IP is banned, in an allowlist, or one of your protected IPs
+- the country, AS and network
+- the number of alerts, the first and last alert, and the top scenarios
+- the related alerts
 
-### Optional: CrowdSec CTI lookup
+### CrowdSec CTI (optional)
 
-With your own CTI API key (CrowdSec Console → Settings → CTI API Keys, stored under Settings → CrowdSec CTI) the profile can show reputation, classification, behaviours, attacks and scores from the CrowdSec network.
+The profile can also show the reputation, behaviors, attacks and scores from the CrowdSec network. For this function, you must have your own CTI API key. To get a key, open CrowdSec Console → Settings → CTI API Keys. Then add the key in the settings of the app.
 
-- Only on tap (**Look up in CTI**), never automatically – the free community key has a small monthly quota.
-- Only single public IPs: private, reserved and documentation ranges and your protected IPs are never sent.
-- Results are cached on the device for 24 hours.
-- The key is stored encrypted with a key from the Android Keystore.
+- The app sends a request only when you tap **Get CTI data**. The free key has a small monthly quota.
+- The app does not send ranges, private addresses, reserved addresses or your protected IPs.
+- The app keeps each result on the device for 24 hours.
 
 ## Notifications
 
-The LAPI cannot push to phones, so the app checks in the background every 15, 30 or 60 minutes. Every type is off until you turn it on in **Settings**:
+The LAPI cannot send messages to a phone. Thus the app does a check every 15, 30 or 60 minutes. All notifications are off until you turn them on in **Settings**.
 
-| Type | What you get |
+| Type | Function |
 |---|---|
-| Important scenarios | One notification per alert whose scenario contains a word from your watch list (default: `appsec`, `authelia`), with an **Unban** button |
-| New decisions | One grouped notification per check with the new bans of your own agents |
-| LAPI not reachable | After 3 failed checks in a row, and again when it works |
-| Protect own IPs | As soon as a decision hits one of your protected IPs or ranges, once per decision, with an **Unban** button |
-| Daily summary | Alerts, active decisions and top scenarios of the last 24 hours, at a time you choose |
+| Important scenarios | One notification for each alert if the scenario contains one of your words (default: `appsec`, `authelia`). It has an **Unban** button. |
+| New decisions | One notification for each check, with all new decisions of your agents. |
+| LAPI not available | One notification after 3 failed checks, and one when the LAPI is available again. |
+| Protect your IPs | One notification for each decision for one of your protected IPs or ranges. It has an **Unban** button. |
+| Daily summary | The alerts, active decisions and top scenarios of the last 24 hours, at a time that you set. |
 
-**Quiet hours** (e.g. 22:00–07:00): notifications still arrive but without sound, vibration or pop-up. The alarm for your protected IPs always stays loud; important scenarios can stay loud too.
-
-Bans placed from the app itself are not reported back. If the LAPI uses a private address, the app skips checks on mobile data without VPN instead of reporting the LAPI as down.
-
-Android may delay background work to save battery. If notifications arrive late, exclude the app from battery optimization.
+- **Quiet hours:** Notifications have no sound, vibration or pop-up. The alarm for your protected IPs always has sound. You can also permit sound for important scenarios.
+- The app does not send notifications for decisions that you add in the app.
+- If the LAPI has a private address and there is no Wi-Fi or VPN, the app does no check.
+- Android can delay the checks to save energy. If notifications are late, turn off the battery optimization for this app.
 
 ## Widgets
 
-| Widget | Default size | Shows |
+| Widget | Default size | Contents |
 |---|---|---|
-| CrowdSec overview | 2×2 | Active decisions, alerts of the last 24 h, top scenario |
-| CrowdSec latest alerts | 4×2 | The newest alerts; tap one to open it in the app |
+| CrowdSec overview | 2×2 | Active decisions, alerts of the last 24 hours, top scenario |
+| CrowdSec latest alerts | 4×2 | The newest alerts. Tap an alert to open it. |
 
-Widgets refresh every 30 minutes and when you tap the refresh icon. Without Wi-Fi or VPN they keep the last numbers and show a hint.
+The widgets get new data every 30 minutes, and when you tap the refresh icon. Without Wi-Fi or VPN, they show the last numbers and a message.
 
 ## Security
 
-- Optional app lock (Settings → App lock): fingerprint, face or device PIN when opening (again after 1 minute in the background) and/or before every change. While it is on, notifications show no Unban button.
+- A key in the Android Keystore encrypts the machine passwords and the CTI key.
+- The app keeps the session token of the LAPI only in memory. The token is valid for one hour.
+- If you remove a profile, the app also removes its password from the device.
+- The app lock can ask for your fingerprint, face or device PIN when you open the app, before changes, or both. It asks again after 1 minute in the background. While the app lock is on, notifications have no Unban button.
 
-- The machine password is stored encrypted with a key held in the Android Keystore.
-- The LAPI session token (JWT, valid for one hour) is kept in memory only and renewed automatically.
-- Signing out removes the stored password.
+See also the [privacy policy](PRIVACY.md).
 
 ## License
 
 GNU General Public License v3.0, see [LICENSE](LICENSE).
 
-Not affiliated with CrowdSec. "CrowdSec" is a trademark of its respective owner.
+This app is not a product of CrowdSec. "CrowdSec" is a trademark of its owner.

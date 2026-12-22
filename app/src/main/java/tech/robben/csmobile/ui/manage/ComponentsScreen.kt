@@ -47,26 +47,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tech.robben.csmobile.AppContainer
 import tech.robben.csmobile.R
-import tech.robben.csmobile.data.BouncerStats
-import tech.robben.csmobile.data.MachineStats
 import tech.robben.csmobile.data.MetricsClient
 import tech.robben.csmobile.data.MetricsSnapshot
 import tech.robben.csmobile.ui.common.CenteredProgress
 import tech.robben.csmobile.ui.common.ErrorState
 import tech.robben.csmobile.ui.common.Pill
 
-/** Activity of one machine or bouncer between two metric snapshots. */
 data class Activity(val delta: Long, val seconds: Long)
 
 class ComponentsViewModel(private val container: AppContainer) : ViewModel() {
 
-    /** null = not loaded yet, "" = not configured */
+    /** Null before the first load, empty if there is no URL. */
     var metricsUrl by mutableStateOf<String?>(null)
         private set
     var editing by mutableStateOf(false)
     var current by mutableStateOf<MetricsSnapshot?>(null)
         private set
-    /** Older snapshot the activity is measured against. */
     var baseline by mutableStateOf<MetricsSnapshot?>(null)
         private set
     var loading by mutableStateOf(false)
@@ -77,7 +73,6 @@ class ComponentsViewModel(private val container: AppContainer) : ViewModel() {
         private set
     private var job: Job? = null
 
-    /** The metrics endpoint is stored per profile. */
     private val profile get() = container.profiles.active.value
 
     val suggestedUrl: String get() = MetricsClient.suggestUrl(profile?.url)
@@ -108,8 +103,7 @@ class ComponentsViewModel(private val container: AppContainer) : ViewModel() {
             try {
                 val snapshot = container.metrics.fetch(url)
                 val previous = current
-                // Counters only say something over time: measure against the last view,
-                // or take a second sample if there is none (or it is too fresh).
+                // The counters show activity only over time. If there is no old snapshot, get a second one.
                 if (previous != null && snapshot.takenAtMillis - previous.takenAtMillis >= MIN_WINDOW_MS) {
                     baseline = previous
                     current = snapshot

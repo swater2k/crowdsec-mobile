@@ -1,0 +1,4 @@
+- Les blocages des alertes affichent la bonne date de fin. Les blocages expirés ne sont plus indiqués comme actifs.
+- La recherche d'une plage trouve aussi les IP qu'elle contient.
+- Si Android a arrêté l'application, le verrouillage redemande une authentification.
+- Les notifications de nouveaux blocages ne se remplacent plus entre profils.

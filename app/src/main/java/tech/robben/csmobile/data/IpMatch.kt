@@ -2,29 +2,27 @@ package tech.robben.csmobile.data
 
 import java.net.InetAddress
 
-/**
- * IPv4/IPv6 address or CIDR range, parsed without DNS lookups.
- * Used to match decisions against the user's protected IPs.
- */
+/** An IPv4 or IPv6 address or a CIDR range. */
 class IpRange private constructor(private val network: ByteArray, private val prefix: Int) {
 
-    /** A single address (/32 or /128), not a range. */
     val isSingle: Boolean get() = prefix == network.size * 8
 
-    /**
-     * True for a routable public address: not private, loopback, link-local, CGNAT,
-     * multicast or a documentation range. Only such addresses go to outside services.
-     */
+    /** False for private, loopback, link-local, CGNAT, multicast and documentation addresses. */
     val isPublic: Boolean get() = RESERVED.none { it.overlaps(this) }
 
-    /** True when both ranges overlap, i.e. one contains the other. */
     fun overlaps(other: IpRange): Boolean {
         if (network.size != other.network.size) return false
         val bits = minOf(prefix, other.prefix)
         return samePrefix(network, other.network, bits)
     }
 
+    /** True if [other] is this range or a part of it. */
+    fun contains(other: IpRange): Boolean = prefix <= other.prefix && overlaps(other)
+
     companion object {
+        private val IPV4 = Regex("""(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})""")
+        private val IPV6 = Regex("""[0-9a-fA-F:.]*:[0-9a-fA-F:.]*:[0-9a-fA-F:.]*""")
+
         private val RESERVED by lazy {
             listOf(
                 "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
@@ -34,15 +32,14 @@ class IpRange private constructor(private val network: ByteArray, private val pr
             ).mapNotNull(::parse)
         }
 
-        /** Parses "203.0.113.7", "198.51.100.0/24", "2001:db8::1" or "2001:db8::/32"; null if invalid. */
         fun parse(text: String?): IpRange? {
             val value = text?.trim().orEmpty()
             if (value.isEmpty()) return null
             val address = value.substringBefore('/')
-            // Only literal addresses: InetAddress would otherwise resolve host names.
-            val literal = address.all { it.isDigit() || it == '.' } && address.count { it == '.' } == 3 ||
-                (':' in address && address.all { it.isLetterOrDigit() || it == ':' || it == '.' })
-            if (!literal) return null
+            // InetAddress does a DNS lookup for all other text.
+            val ipv4 = IPV4.matchEntire(address)
+            if (ipv4 == null && !IPV6.matches(address)) return null
+            if (ipv4 != null && ipv4.groupValues.drop(1).any { it.toInt() > 255 }) return null
             val bytes = runCatching { InetAddress.getByName(address).address }.getOrNull() ?: return null
             val maxBits = bytes.size * 8
             val prefix = if ('/' in value) value.substringAfter('/').toIntOrNull() ?: return null else maxBits
@@ -64,7 +61,6 @@ class IpRange private constructor(private val network: ByteArray, private val pr
     }
 }
 
-/** The user's protected addresses; [matches] tells whether a decision value hits one of them. */
 class ProtectedIps(entries: List<String>) {
     private val ranges = entries.mapNotNull(IpRange::parse)
 
@@ -76,7 +72,6 @@ class ProtectedIps(entries: List<String>) {
     }
 
     companion object {
-        /** Splits a comma, space or newline separated list. */
         fun split(text: String): List<String> =
             text.split(',', ';', '\n', ' ').map(String::trim).filter(String::isNotEmpty)
     }

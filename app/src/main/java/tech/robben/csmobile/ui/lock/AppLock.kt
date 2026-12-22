@@ -36,16 +36,13 @@ import tech.robben.csmobile.CsApp
 import tech.robben.csmobile.R
 import kotlin.coroutines.resume
 
-/** Fingerprint/face, with the device PIN/pattern as fallback. */
 object AppLock {
 
     private const val AUTHENTICATORS = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
 
-    /** False when the device has neither biometrics nor a screen lock set up. */
     fun isAvailable(context: Context): Boolean =
         BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
 
-    /** Shows the system prompt; true when the user authenticated. */
     suspend fun authenticate(activity: FragmentActivity, title: String): Boolean =
         suspendCancellableCoroutine { cont ->
             val prompt = BiometricPrompt(
@@ -59,10 +56,10 @@ object AppLock {
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         if (cont.isActive) cont.resume(false)
                     }
-                    // onAuthenticationFailed: a single wrong finger – the prompt stays open.
+                    // onAuthenticationFailed: the finger is wrong, but the prompt stays open.
                 },
             )
-            // With DEVICE_CREDENTIAL allowed there must be no negative button.
+            // With DEVICE_CREDENTIAL, a negative button is not permitted.
             val info = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setAllowedAuthenticators(AUTHENTICATORS)
@@ -81,10 +78,6 @@ fun Context.findActivity(): Activity? {
     return null
 }
 
-/**
- * Asks for authentication before a change (ban, unban, delete, profile edit) when the
- * user enabled "lock before changes". Without the setting it allows right away.
- */
 class ActionGuard(private val context: Context) {
     suspend fun allow(): Boolean {
         val container = (context.applicationContext as CsApp).container
@@ -101,7 +94,6 @@ fun rememberActionGuard(): ActionGuard {
     return remember(context) { ActionGuard(context) }
 }
 
-/** Shown instead of the app while it is locked; asks right away. */
 @Composable
 fun LockScreen(onUnlocked: () -> Unit) {
     val context = LocalContext.current
@@ -110,7 +102,7 @@ fun LockScreen(onUnlocked: () -> Unit) {
 
     fun unlock() {
         val activity = context.findActivity() as? FragmentActivity ?: return
-        // Without biometrics or screen lock the lock can't work – don't lock the user out.
+        // If the user removed the screen lock, the app must not lock the user out.
         if (!AppLock.isAvailable(context)) {
             onUnlocked()
             return
