@@ -1,0 +1,23 @@
+LAPI Mobile est une application Android non officielle pour les installations CrowdSec auto-hébergées. Elle communique directement avec votre Local API CrowdSec (LAPI) et ne nécessite ni serveur supplémentaire ni service cloud.
+
+<b>Fonctionnalités</b>
+<ul>
+<li>Tableau de bord sur 24 heures, 7 ou 30 jours : alertes, blocages actifs, graphique dans le temps, principaux scénarios, pays, sources et réseaux – chacun cliquable</li>
+<li>Parcourir les alertes avec recherche et détails</li>
+<li>Lister, ajouter et supprimer des blocages (ban ou captcha pour une IP ou une plage)</li>
+<li>Vérification de l'allowlist avant de bloquer ; déblocage par IP, plage ou scénario</li>
+<li>Allowlists, machines et bouncers en un coup d'œil ; suppression d'alertes</li>
+<li>Widgets d'écran d'accueil : aperçu et dernières alertes</li>
+<li>Plusieurs LAPI sous forme de profils</li>
+<li>Alarme quand votre propre IP est bloquée ; verrouillage par empreinte</li>
+<li>Fiche IP avec recherche CrowdSec CTI facultative (votre propre clé API)</li>
+<li>Mode démo avec des données fictives – essayez l'application sans LAPI</li>
+<li>Notifications : scénarios importants avec bouton Débloquer, nouveaux blocages, résumé quotidien, LAPI injoignable – avec heures calmes</li>
+<li>Prolonger un blocage à 4 heures, 24 heures, 7 ou 30 jours</li>
+<li>Anglais, allemand, français et espagnol</li>
+</ul>
+
+<b>Installation</b>
+L'application se connecte comme sa propre machine : <i>cscli machines add mobile --password '…' -f /dev/null</i>. N'exposez la LAPI que via votre VPN ou votre réseau local.
+
+Sans lien avec CrowdSec.

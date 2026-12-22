@@ -1,0 +1,1 @@
+Supervisa y gestiona tu Local API de CrowdSec: alertas, bloqueos y avisos.

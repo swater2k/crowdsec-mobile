@@ -30,7 +30,7 @@ Screenshots show the built-in demo mode: all addresses are from documentation ra
 - Several LAPIs as profiles; switch on the dashboard, notifications cover all profiles
 - Notifications (see below)
 - Two home screen widgets: overview (active decisions, alerts of the last 24 h) and latest alerts
-- English and German; on Android 13+ the language can be set per app
+- English, German, French and Spanish; on Android 13+ the language can be set per app
 - Material You with dynamic colors and a dark theme
 - Demo mode with made-up data: try the app without a LAPI (**Try with demo data** on the first screen)
 
